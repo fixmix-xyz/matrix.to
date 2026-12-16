@@ -16,8 +16,9 @@ import { CANONICAL_KINDS } from "../landing/edge.js";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE_FILES = ["index.html", "page.js", "links.js", "landing.css"];
 const SHARE_FILES = ["share-page.js", "share.css", "g-bubbles.js", "g-sfx.js", "zymi-head.png", "fog.js", "fog.css"];
-// Zymi's 3D emoji (from zymi.app) for the locked page's title and scene.
-const SHARE_DIRS = ["emoji"];
+// Zymi's 3D emoji (from zymi.app) for the locked page's title and scene; its title font (DM Serif Display 400,
+// Basic Latin subset, with its SIL OFL licence).
+const SHARE_DIRS = ["emoji", "fonts"];
 
 export async function loadLane(lane) {
     const config = JSON.parse(await fs.readFile(path.join(root, "config/lanes", `${lane}.json`), "utf8"));

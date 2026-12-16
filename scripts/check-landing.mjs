@@ -212,6 +212,15 @@ check("page", "the locked room in frosted glass under the unchanged CSP", /<h1 c
 const evil = await chromeRun([`--user-agent=${UA.iphone}`, "--dump-dom"], `${origin}/#//evil.example/`);
 check("page", "legacy-protocol-relative-rejected", /data-status="malformed"/.test(evil), {});
 // 5. The locked page, direction ① "frosted glass". This server has no homeserver, so every room is locked.
+// The CSP changed in one place only (item 348, owner-approved): font-src 'self', for the title font.
+{
+    const csp = (await get("/")).headers["content-security-policy"];
+    check("fog", "CSP: font-src 'self', everything else as before", csp === "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; "
+        + "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", { csp });
+    const font = await get("/share/fonts/dm-serif-display-400.woff2"), licence = await get("/share/fonts/OFL.txt");
+    check("fog", "font served as font/woff2, with its OFL licence", font.status === 200 && font.headers["content-type"] === "font/woff2" && font.body.length < 30000
+        && licence.status === 200 && /SIL Open Font License, Version 1\.1/.test(licence.body.toString()), { status: font.status, type: font.headers["content-type"], bytes: font.body.length, licence: licence.status });
+}
 const lockedRooms = [["private", "/roomid/owtPMO14G1v6Yl9KlRjjDmlKdVC5NbSUPqbiF2Fru30"], ["missing", `/r/nobody-here:${S}`], ["other-server", "/r/team:other.example"]];
 const lockedDom = [];
 for (const [name, rawPath] of lockedRooms) {
@@ -289,8 +298,13 @@ async function cdpPage(rawPath, { lang = "zh-CN", reduced = false } = {}) {
 }
 {
     const p = await cdpPage(lockedRooms[0][1], { lang: "en-US" });
-    const dom = await p.evaluate(`({ phrases: document.querySelectorAll(".fg-title .ph").length, text: document.querySelector(".fg-title").textContent })`);
+    const dom = await p.evaluate(`({ phrases: document.querySelectorAll(".fg-title .ph").length, text: document.querySelector(".fg-title").textContent,
+        font: [...document.fonts].filter(f => f.family.replace(/"/g, "") === "DM Serif Display").map(f => f.status),
+        used: document.fonts.check('400 48px "DM Serif Display"', "Joining"), family: getComputedStyle(document.querySelector(".fg-title")).fontFamily.split(",")[0] })`);
     check("fog", "en title by phrase (2)", dom.phrases === 2 && dom.text === "Joining this group needs an invitation", dom);
+    const fontRequests = p.requests.filter(u => /\.woff2$/.test(u));
+    check("fog", "title font DM Serif Display loaded from this origin", dom.font.includes("loaded") && dom.used && /DM Serif Display/.test(dom.family)
+        && fontRequests.length === 1 && fontRequests[0] === `${origin}/share/fonts/dm-serif-display-400.woff2`, { ...dom, fontRequests });
     await p.close();
 }
 {

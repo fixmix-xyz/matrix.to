@@ -37,9 +37,10 @@ import { linkParse } from "./links.js";
 /** The canonical kinds' first path segments (§6.1's AASA paths, reserved ones included). */
 export const CANONICAL_KINDS = ["u", "r", "roomid", "task", "goal", "agent", "artifact", "circle", "invite", "team"];
 
+// font-src 'self' (item 348): the locked page's title font, DM Serif Display, served from /share/fonts/ (SIL OFL).
 export const SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; "
-        + "font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        + "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     "Strict-Transport-Security": "max-age=31536000",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",

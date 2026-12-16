@@ -433,7 +433,7 @@ lane = {
   - 按平台显示下载入口，商店 ID 见 Q9。
   - 一句提示：“如果 App 没反应，请更新到最新版本”。老版本 App 虽然注册了 scheme，却不会处理这类链接。
   - Smart App Banner（`apple-itunes-app` 加 `app-argument`），需要 B3 提供 App ID。
-- **响应头：** CSP 设为 `script-src 'self'`，`connect-src 'none'`，`frame-ancestors 'none'`；加 HSTS 和 `Referrer-Policy: no-referrer`。第九轮的分享页用同一套响应头，没有放宽。
+- **响应头：** CSP 设为 `script-src 'self'`，`connect-src 'none'`，`frame-ancestors 'none'`；加 HSTS 和 `Referrer-Policy: no-referrer`。第九轮的分享页用同一套响应头，没有放宽；item 348 起 `font-src` 从 `'none'` 改为 `'self'`（只为本源的标题字体，负责人批准），其余不变。
 - **待在真机上确认（U4、U5）：** 同一个域名内的跳转和 `location.replace` 不会触发 UL；微信等内置浏览器会拦截 scheme。如果确认属实，要加“在浏览器中打开”的引导。
 
 ---
@@ -776,5 +776,6 @@ lane = {
   - 标题按词组出场（中文 3 组、英文 2 组，不逐字母）；手指按住、划过（桌面是鼠标悬停）某个词，这个词会翻成 Zymi 的 3D 表情（zymi.app 首页的做法，按词）。表情图取自 zymi.app，放在本源 `/share/emoji/`。
   - 声音默认开（同 G：第一次手势解锁）；第一次手势之后才震动；陀螺仪视差；减少动效时是一帧静止画面、没有循环动画，擦玻璃仍可用。
   - 两个按钮：“在 Zymi 中打开”，和“下载 Zymi”（本发布线配了商店链接就去商店，否则去 `https://zymi.app/`；这是跳转，不是请求）。
-  - CSP 不变：`font-src 'none'`，所以标题用系统衬线字体，不用 zymi.app 的 DM Serif Display。
+  - 标题字体用 zymi.app 的 DM Serif Display（SIL OFL）：只放 Regular 400，子集化到基本拉丁字符，woff2 约 15 KB，放在本源 `/share/fonts/`，许可文件 `OFL.txt` 同目录。它没有中文字形，中文标题仍用系统宋体；加载失败时回退系统衬线。
+  - **CSP 唯一的改动（负责人 12-16 批准）：** 正式页的 `font-src 'none'` 改为 `font-src 'self'`，只允许本源字体；其余各项不变，预览页的 CSP 也不变。
   - 证明：`npm run check` 第 5 部分（headless Chrome，经 DevTools 协议）：私密、不存在、别的服务器三种房间的页面结构相同；标题按词组；手指让词翻成表情、松开翻回；声音默认开、第一次触摸后出声并震动；手指擦玻璃有效；倾斜有效；只请求本源；减少动效下静止。
