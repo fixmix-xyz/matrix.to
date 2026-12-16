@@ -49,6 +49,14 @@ Without `preview` that is about 25 KB gzipped, 33 KB as base64, small enough to 
 the base64 in chunks of at most 60 KB, each its own command appending to `$D/source.tar.gz.b64`, then decode that
 file in the command that builds. The whole repository is 1 MB.
 
+## Static first: share lookups off (default)
+
+The homeserver lookups are off unless `compose.env` sets `LINKS_SHARE_LOOKUPS=on`. Off, the container is what it
+always was, a static file server with the link parser's status codes: design G for room and user links, but every
+room shows the locked page and every user the generic card, no outbound request, no token. This is how the owner
+asked for the first deploy (12-16: "现在不做 SSR，就静态"). Turning lookups on later is one line in `compose.env`
+plus the token file below, and the same `up -d --wait`; no new image.
+
 ## The homeserver token (round 9)
 
 `LINKS_MATRIX_TOKEN` is the access token of a read-only Matrix account on dev (no rooms, no admin), used only to
