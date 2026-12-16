@@ -10,6 +10,14 @@
 // 3. The page in headless Chrome (dump-dom and screenshots at 500 px, headless Chrome's narrowest window; zh and en, iPhone and Mac user agents): what it says,
 //    the "open" button's href equals the vector's handoff, no id or path segment echoed, legacy fragments replaced
 //    by the canonical path.
+// 4. Round 9 (item 348), against a fake homeserver: the share data. Failure modes first, each a check below:
+//    - a non-public room (private, knock, restricted, a space, missing, 403, 400, 500, unreadable, timeout, another
+//      server's) shows a page that differs from the others in any byte or header → leaks which one it is;
+//    - their timings differ by more than the jitter → leaks the same by timing;
+//    - the homeserver is asked about another server's name, or gets a link's via → a visitor makes it federate;
+//    - a room name with markup or bidi controls reaches the page as markup or reorders it;
+//    - the token reaches a response, or /_a/ proxies anything but a signed, own-server, small image;
+//    - a user card shows anything for another server's user or a missing one beyond the generic card.
 // Exit code 1 on any failure.
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
@@ -20,7 +28,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { build } from "./build.js";
-import { createLandingServer, loadSite } from "./serve.js";
+import { createLandingServer, loadSite, shareFor } from "./serve.js";
 import { route } from "../landing/edge.js";
 import { linkHandoff } from "../landing/links.js";
 
@@ -152,16 +160,18 @@ const pageCases = [
     // [name, path, ua, lang, expected status, expected heading, link for the handoff check]
     ["task-zh-iphone", "/task/deck", "iphone", "zh-CN", "link", "这是一个 Zymi 的任务链接", { kind: "task", id: "deck" }],
     ["task-en-iphone", "/task/deck", "iphone", "en-US", "link", "This is a Zymi task link", { kind: "task", id: "deck" }],
-    ["room-zh-mac", "/roomid/owtPMO14G1v6Yl9KlRjjDmlKdVC5NbSUPqbiF2Fru30", "mac", "zh-CN", "link", "这是一个 Zymi 的聊天室链接", { kind: "room", room_id: "!owtPMO14G1v6Yl9KlRjjDmlKdVC5NbSUPqbiF2Fru30" }],
-    ["message-en-iphone", `/r/team-alpha:${S}/e/Lh9m3k_ZqXo-2vT8pQ1rW5yA7cE0dF4gH6jK9lM2nB4`, "iphone", "en-US", "link", "This is a Zymi message link",
+    // Round 9: room and user links show design G. This server has no homeserver (no share), so a room is the locked
+    // page (the same as a private or missing one) and a user is the generic card.
+    ["room-zh-mac", "/roomid/owtPMO14G1v6Yl9KlRjjDmlKdVC5NbSUPqbiF2Fru30", "mac", "zh-CN", "link", "这个群需要成员邀请才能加入", { kind: "room", room_id: "!owtPMO14G1v6Yl9KlRjjDmlKdVC5NbSUPqbiF2Fru30" }],
+    ["message-en-iphone", `/r/team-alpha:${S}/e/Lh9m3k_ZqXo-2vT8pQ1rW5yA7cE0dF4gH6jK9lM2nB4`, "iphone", "en-US", "link", "Joining this group needs an invitation",
         { kind: "room", room_alias: `#team-alpha:${S}`, event_id: "$Lh9m3k_ZqXo-2vT8pQ1rW5yA7cE0dF4gH6jK9lM2nB4" }],
-    ["user-zh-iphone", `/u/0b1f0c3e-9a52-4b6e-8f1d-2c3b4a5d6e70:${S}`, "iphone", "zh-CN", "link", "这是一个 Zymi 的用户链接",
+    ["user-zh-iphone", `/u/0b1f0c3e-9a52-4b6e-8f1d-2c3b4a5d6e70:${S}`, "iphone", "zh-CN", "link", "Zymi 用户",
         { kind: "user", user_id: `@0b1f0c3e-9a52-4b6e-8f1d-2c3b4a5d6e70:${S}` }],
     ["goal-en-mac", "/goal/g_7Kx2", "mac", "en-US", "link", "This is a Zymi goal link", { kind: "goal", id: "g_7Kx2" }],
     ["invalid-zh", "/task/a%2Fb", "iphone", "zh-CN", "malformed", "链接无效", null],
     // Round 8 (federation open): another server's user is a link, its id never echoed; a room's via reaches the handoff.
-    ["foreign-user-en", "/u/x:evil.example", "iphone", "en-US", "link", "This is a Zymi user link", { kind: "user", user_id: "@x:evil.example" }],
-    ["room-via-zh-iphone", "/roomid/owtPMO14G1v6Yl9KlRjjDmlKdVC5NbSUPqbiF2Fru30?via=evil.example", "iphone", "zh-CN", "link", "这是一个 Zymi 的聊天室链接",
+    ["foreign-user-en", "/u/x:evil.example", "iphone", "en-US", "link", "A Zymi user", { kind: "user", user_id: "@x:evil.example" }],
+    ["room-via-zh-iphone", "/roomid/owtPMO14G1v6Yl9KlRjjDmlKdVC5NbSUPqbiF2Fru30?via=evil.example", "iphone", "zh-CN", "link", "这个群需要成员邀请才能加入",
         { kind: "room", room_id: "!owtPMO14G1v6Yl9KlRjjDmlKdVC5NbSUPqbiF2Fru30", via: ["evil.example"] }],
     ["unknown-kind-zh", `/U/x:${S}`, "iphone", "zh-CN", "unknown_kind", "打不开这个链接，可能需要更新 App", null],
     ["reserved-en", "/invite/ABC123", "iphone", "en-US", "reserved", "Please update the app", null],
@@ -174,19 +184,160 @@ for (const [name, rawPath, ua, lang, status, heading, link] of pageCases) {
     await fs.writeFile(path.join(out, `${name}.html`), dom);
     await chromeRun([...extra, "--window-size=500,860", `--screenshot=${path.join(out, `${name}.png`)}`], `${origin}${rawPath}`);
     const domStatus = /data-status="([^"]+)"/.exec(dom)?.[1];
-    const h1 = /<h1>([^<]*)<\/h1>/.exec(dom)?.[1]?.replace(/&amp;/g, "&").replace(/&#39;/g, "'");
-    const hrefs = [...dom.matchAll(/class="button" href="([^"]+)"/g)].map(m => m[1]);
+    const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(dom)?.[1]?.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'");
+    // The open buttons: class "button" (this page) or "btn btn-primary button" (design G).
+    const hrefs = [...dom.matchAll(/class="(?:btn btn-primary )?button" href="([^"]+)"/g)].map(m => m[1]);
     const platform = ua === "iphone" ? "ios" : "macos";
     const expectedHref = link ? linkHandoff(link, devLinks, platform).url : null;
-    const echoed = /官方客服|0b1f0c3e|owtPMO14|g_7Kx2|team-alpha|evil\.example|ABC123/.test(dom.replace(/<a class="button"[^>]*>/g, ""));
+    const echoed = /官方客服|0b1f0c3e|owtPMO14|g_7Kx2|team-alpha|evil\.example|ABC123/.test(dom.replace(/<a class="(?:btn btn-primary )?button"[^>]*>/g, ""));
     check("page", name, domStatus === status && h1 === heading && (link ? hrefs.length === 1 && hrefs[0] === expectedHref : hrefs.length === 0) && !echoed,
         { status: domStatus, heading: h1, hrefs, expectedHref, echoed });
 }
 // A legacy fragment is replaced by the canonical path rebuilt from the parse result.
 const legacy = await chromeRun([`--user-agent=${UA.iphone}`, "--dump-dom"], `${origin}/#/%23team-alpha%3A${S}`);
 check("page", "legacy-fragment-replaced", /data-status="link"/.test(legacy) && legacy.includes(`href="zymi-dev://open/r/team-alpha:${S}"`), {});
+// Design G stays within the page's CSP: every request is to this origin (the CSP is unchanged, so anything else is
+// blocked, which would show as a missing stylesheet or script: the title spans prove share-page.js and share.css ran).
+check("page", "design G rendered under the unchanged CSP", /<h1 class="b-title[^"]*"><span class="ch"/.test(await fs.readFile(path.join(out, "room-zh-mac.html"), "utf8")), {});
 const evil = await chromeRun([`--user-agent=${UA.iphone}`, "--dump-dom"], `${origin}/#//evil.example/`);
 check("page", "legacy-protocol-relative-rejected", /data-status="malformed"/.test(evil), {});
+// 4. Share data against a fake homeserver (round 9).
+const TOKEN = "fake-readonly-token-7c1e";
+const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000" + "1f15c4890000000d49444154789c6360f8cfc0f01f0005fe02fea7d1b5d70000000049454e44ae426082", "hex");
+const hsLog = [];
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const summaries = {
+    [`#pub:${S}`]: [0, 200, { room_id: `!pub:${S}`, name: "周末徒步 </script><img src=x onerror=alert(1)> \u202eevil $& 杭州", topic: "每周六\n出发 <b>新手</b>", num_joined_members: 128, join_rule: "public", encryption: "m.megolm.v1.aes-sha2", avatar_url: `mxc://${S}/abcAvatar` }],
+    [`#pubremote:${S}`]: [0, 200, { room_id: `!pr:${S}`, name: "Remote avatar", num_joined_members: 3, join_rule: "public", avatar_url: "mxc://other.example/zzz" }],
+    [`#priv:${S}`]: [120, 200, { room_id: `!priv:${S}`, name: "Secret", join_rule: "invite", world_readable: true }],
+    [`#knock:${S}`]: [40, 200, { room_id: `!k:${S}`, name: "Knock", join_rule: "knock" }],
+    [`#restricted:${S}`]: [40, 200, { room_id: `!r:${S}`, name: "Restricted", join_rule: "restricted" }],
+    [`#space:${S}`]: [10, 200, { room_id: `!s:${S}`, name: "A space", join_rule: "public", room_type: "m.space" }],
+    [`#missing:${S}`]: [5, 404, { errcode: "M_NOT_FOUND" }],
+    [`#forbidden:${S}`]: [60, 403, { errcode: "M_FORBIDDEN" }],
+    [`#err:${S}`]: [20, 500, { errcode: "M_UNKNOWN" }],
+    [`#garbage:${S}`]: [10, 200, "not json"],
+    [`#timeout:${S}`]: [5000, 200, {}],
+    "!v12NoServerPart0000000000000000000000000000": [10, 400, { errcode: "M_UNKNOWN", error: "Missing via to query remote room" }],
+};
+const hs = http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://hs");
+    hsLog.push({ path: url.pathname, query: url.search, auth: req.headers.authorization ?? null });
+    const send = (status, body, type = "application/json") => { res.writeHead(status, { "Content-Type": type }); res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+    let m;
+    if ((m = /^\/_matrix\/client\/v1\/room_summary\/(.+)$/.exec(url.pathname))) {
+        const entry = summaries[decodeURIComponent(m[1])];
+        if (!entry) return send(404, { errcode: "M_NOT_FOUND" });
+        await delay(entry[0]);
+        return send(entry[1], entry[2]);
+    }
+    if ((m = /^\/_matrix\/client\/v3\/profile\/(.+)$/.exec(url.pathname))) {
+        const id = decodeURIComponent(m[1]);
+        return id === `@alice:${S}` ? send(200, { displayname: "Alice \u202e<i>x</i>" }) : send(404, { errcode: "M_NOT_FOUND" });
+    }
+    if ((m = /^\/_matrix\/client\/v1\/media\/thumbnail\/([^/]+)\/([^/]+)$/.exec(url.pathname))) {
+        if (req.headers.authorization !== `Bearer ${TOKEN}`) return send(401, { errcode: "M_MISSING_TOKEN" });
+        if (m[2] === "abcAvatar") return send(200, PNG, "image/png");
+        return send(404, { errcode: "M_NOT_FOUND" });
+    }
+    send(404, { errcode: "M_UNRECOGNIZED" });
+});
+await new Promise(resolve => hs.listen(0, "127.0.0.1", resolve));
+const hsOrigin = `http://127.0.0.1:${hs.address().port}`;
+const FLOOR = 400;
+const shareServer = createLandingServer(site, { share: shareFor(site, { LINKS_MATRIX_TOKEN: TOKEN }, { homeserver: hsOrigin, timeoutMs: 700, floorMs: FLOOR }) });
+await new Promise(resolve => shareServer.listen(0, "127.0.0.1", resolve));
+const shareOrigin = `http://127.0.0.1:${shareServer.address().port}`;
+function shareGet(rawPath) {
+    return new Promise((resolve, reject) => {
+        const started = performance.now();
+        const req = http.request(`${shareOrigin}/`, { path: rawPath, method: "GET" }, res => {
+            const chunks = [];
+            res.on("data", c => chunks.push(c));
+            res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks), ms: performance.now() - started }));
+        });
+        req.on("error", reject);
+        req.end();
+    });
+}
+const dataOf = body => { const m = /<script type="application\/json" id="share-data">([^<]*)<\/script>/.exec(body.toString("utf8")); return m ? JSON.parse(m[1]) : null; };
+const headersOf = r => JSON.stringify(Object.entries(r.headers).filter(([k]) => !["date", "connection", "keep-alive"].includes(k)).sort());
+
+// Locked: every non-public outcome, the same bytes and headers. Each path twice (the second is cached).
+const lockedPaths = ["priv", "knock", "restricted", "space", "missing", "forbidden", "err", "garbage", "timeout"].map(n => `/r/${n}:${S}`)
+    .concat(["/r/x:other.example", "/roomid/v12NoServerPart0000000000000000000000000000", `/r/missing:${S}?via=other.example`, "/roomid/abc:other.example?via=other.example"]);
+const locked = [];
+for (const p of [...lockedPaths, ...lockedPaths]) locked.push({ p, ...(await shareGet(p)) });
+const reference = locked[0];
+for (const r of locked) {
+    check("share-locked", r.p, r.status === 200 && r.body.equals(reference.body) && headersOf(r) === headersOf(reference) && JSON.stringify(dataOf(r.body)) === '{"state":"locked"}',
+        { status: r.status, sameBody: r.body.equals(reference.body), sameHeaders: headersOf(r) === headersOf(reference), data: dataOf(r.body) });
+}
+// Timing: everything that answered within the floor takes the floor (the timeout case is the homeserver's own delay).
+const timed = locked.filter(r => !r.p.includes("timeout"));
+const spread = Math.max(...timed.map(r => r.ms)) - Math.min(...timed.map(r => r.ms));
+check("share-locked", `timing floor ${FLOOR} ms, spread under 60 ms`, timed.every(r => r.ms >= FLOOR - 5) && spread < 60, { min: Math.min(...timed.map(r => r.ms)), spread });
+// The CSP of a share page is the page's own, unchanged.
+const plain = await get("/task/deck");
+check("share-locked", "same CSP as the plain page", reference.headers["content-security-policy"] === plain.headers["content-security-policy"], {});
+
+// Public.
+const pub = await shareGet(`/r/pub:${S}`);
+const pubData = dataOf(pub.body);
+const pubHtml = pub.body.toString("utf8");
+check("share-public", "data", pubData?.state === "public" && pubData.room.members === 128 && pubData.room.encrypted === true
+    && pubData.room.name === "周末徒步 </script><img src=x onerror=alert(1)> evil $& 杭州" && pubData.room.topic === "每周六 出发 <b>新手</b>"
+    && /^\/_a\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{32}$/.test(pubData.room.avatar ?? ""), { data: pubData });
+check("share-public", "no markup from the name reaches the HTML", !pubHtml.includes("</script><img") && !pubHtml.includes("<b>新手") && !pubHtml.includes("\u202e"), {});
+check("share-public", "public answers after the floor too", pub.ms >= FLOOR - 5, { ms: pub.ms });
+const pubRemote = dataOf((await shareGet(`/r/pubremote:${S}`)).body);
+check("share-public", "another server's avatar is never proxied", pubRemote?.state === "public" && pubRemote.room.avatar === null, { data: pubRemote });
+
+// The avatar proxy.
+const av = await shareGet(pubData?.room?.avatar ?? "/_a/x");
+check("share-avatar", "signed own-server avatar", av.status === 200 && av.headers["content-type"] === "image/png" && av.body.equals(PNG) && /max-age=86400/.test(av.headers["cache-control"] ?? "")
+    && av.headers["content-security-policy"] === plain.headers["content-security-policy"], { status: av.status, type: av.headers["content-type"] });
+const avatarPath = pubData?.room?.avatar ?? "/_a/x.y";
+const tampered = await shareGet(avatarPath.slice(0, -1) + (avatarPath.endsWith("A") ? "B" : "A"));
+const forged = await shareGet(`/_a/${Buffer.from(`mxc://${S}/abcAvatar`).toString("base64url")}.${"A".repeat(32)}`);
+const junk = await shareGet("/_a/whatever");
+check("share-avatar", "tampered, forged and junk paths: the same 404", [tampered, forged, junk].every(r => r.status === 404 && r.body.equals(junk.body)), { statuses: [tampered.status, forged.status, junk.status] });
+
+// Users.
+const alice = dataOf((await shareGet(`/u/alice:${S}`)).body);
+const nobody = dataOf((await shareGet(`/u/nobody:${S}`)).body);
+const foreign = dataOf((await shareGet("/u/alice:other.example")).body);
+check("share-user", "own-server user with a name", alice?.state === "user" && alice.user?.name === "Alice <i>x</i>", { data: alice });
+check("share-user", "missing and another server's user: the generic card", JSON.stringify(nobody) === '{"state":"user"}' && JSON.stringify(foreign) === '{"state":"user"}', { nobody, foreign });
+
+// What the homeserver saw.
+check("share-hs", "never asked about another server's name", !hsLog.some(r => /other\.example/.test(decodeURIComponent(r.path))), { paths: hsLog.map(r => r.path) });
+check("share-hs", "never given a via", !hsLog.some(r => /via/.test(r.query)), {});
+check("share-hs", "the token only on thumbnail requests", hsLog.every(r => (r.auth !== null) === r.path.startsWith("/_matrix/client/v1/media/")), {});
+const everything = [...locked, pub, av, tampered, forged, junk].map(r => r.body.toString("latin1")).join("");
+check("share-hs", "the token never reaches a response", !everything.includes(TOKEN), {});
+
+// Without a token: no avatar at all (the page draws the initial).
+const noToken = createLandingServer(site, { share: shareFor(site, {}, { homeserver: hsOrigin, timeoutMs: 700, floorMs: 0 }) });
+await new Promise(resolve => noToken.listen(0, "127.0.0.1", resolve));
+const noTokenData = await new Promise((resolve, reject) => {
+    http.get(`http://127.0.0.1:${noToken.address().port}/r/pub:${S}`, res => { const c = []; res.on("data", d => c.push(d)); res.on("end", () => resolve(dataOf(Buffer.concat(c)))); }).on("error", reject);
+});
+check("share-public", "no token: no avatar path", noTokenData?.state === "public" && noTokenData.room.avatar === null, { data: noTokenData });
+noToken.close();
+
+// The public and locked pages in Chrome: the name as text, the locked page's heading, the avatar drawn from /_a/.
+for (const [name, rawPath, heading] of [["share-public-zh", `/r/pub:${S}`, "周末徒步 </script><img src=x onerror=alert(1)> evil $& 杭州"], ["share-locked-zh", `/r/priv:${S}`, "这个群需要成员邀请才能加入"], ["share-user-zh", `/u/alice:${S}`, "Alice <i>x</i>"]]) {
+    const extra = [`--user-agent=${UA.iphone}`, "--accept-lang=zh-CN", "--lang=zh-CN"];
+    const dom = await chromeRun([...extra, "--dump-dom"], `${shareOrigin}${rawPath}`);
+    await fs.writeFile(path.join(out, `${name}.html`), dom);
+    await chromeRun([...extra, "--window-size=500,860", `--screenshot=${path.join(out, `${name}.png`)}`], `${shareOrigin}${rawPath}`);
+    const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(dom)?.[1]?.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const injected = /<img src="x"|<i>x<\/i>|<b>新手<\/b>/.test(dom.replace(/<script type="application\/json"[\s\S]*?<\/script>/, ""));
+    check("share-page", name, h1 === heading && !injected, { h1, injected });
+}
+shareServer.close();
+hs.close();
 server.close();
 
 const failed = results.filter(r => !r.ok);

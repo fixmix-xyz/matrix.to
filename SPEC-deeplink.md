@@ -424,15 +424,16 @@ lane = {
   - 其余路径一律回退到首页（SPA 回退）。
   - **托管必须把原始路径交给函数，不能先解码**，这样 `%2F` 才能保留下来（P3 有专门的检查）。
 - **浏览器里：** 旧链接的片段不会发到服务端，只能由页面脚本解析，再用 `location.replace` 换到规范链接；只能用解析结果重新拼地址（向量 `lx-protocol-relative` 证明了这一点）。
+- **分享页（第九轮，G1–G6）：** 房间链接和用户链接用设计 G「气泡群聊」。落地页的**服务端**先问本发布线自己的 homeserver 访客能看到什么，结果作为数据块放进页面；浏览器仍然不发任何请求（CSP 不变）。公开群显示群名、简介、人数、是否加密、头像（经 `/_a/` 代理）；其他一切房间显示同一个“需要成员邀请”页；用户显示昵称或通用名片。下面“页面内容”里“只显示类型”的规定，对房间和用户链接由第九轮取代，其他 kind 不变。
 - **页面内容：**
-  - 品牌标题，加一句“这是一个 ZYMI 的 <类型> 链接”，不显示任何实体详情（§8.3）。
+  - 品牌标题，加一句“这是一个 ZYMI 的 <类型> 链接”，不显示任何实体详情（§8.3；房间和用户链接见上面的第九轮）。
   - **类型名（L2，E8）：** 每个 kind 都要有：用户、房间、消息、任务、目标、智能体、作品、圈子，以及 §4.4 提议的专家、Space 应用、设置页和“我的”子页面（设置页和子页面显示页面名，例如“通知”）。页面名**只能**从白名单映射出来（`notifications` → “通知”），**绝不**把路径段原样放进页面；不在白名单里的按 `unknown_kind` 处理。P1 加一条检查：`/settings/%E5%AE%98%E6%96%B9%E5%AE%A2%E6%9C%8D` 的页面上不出现这段文字。
   - **Zymi 对象的提示（L2，E8，以 B8 为前提）：** B8 按读法一定下来的话，加一句“只有创建它的账号能打开”，免得别人点开以为链接坏了；选读法二的话，这一页另行设计。落地页不知道 App 有没有登录（它不发请求，§8.3），所以不承诺“登录后会自动打开”，只对所有人显示一句中性的话：“如果 App 还没登录，登录后会接着打开这个链接（有时间限制）”，时间限制见 Q-H。
   - “在 App 中打开”按钮。**macOS 上必须有**：macOS 上一般只有 Safari 会把 universal link 交给 App，Chrome 等浏览器只能靠这个按钮（**待在签名构建上确认，Z4**，同 §6.2）。
   - 按平台显示下载入口，商店 ID 见 Q9。
   - 一句提示：“如果 App 没反应，请更新到最新版本”。老版本 App 虽然注册了 scheme，却不会处理这类链接。
   - Smart App Banner（`apple-itunes-app` 加 `app-argument`），需要 B3 提供 App ID。
-- **响应头：** CSP 设为 `script-src 'self'`，`connect-src 'none'`，`frame-ancestors 'none'`；加 HSTS 和 `Referrer-Policy: no-referrer`。
+- **响应头：** CSP 设为 `script-src 'self'`，`connect-src 'none'`，`frame-ancestors 'none'`；加 HSTS 和 `Referrer-Policy: no-referrer`。第九轮的分享页用同一套响应头，没有放宽。
 - **待在真机上确认（U4、U5）：** 同一个域名内的跳转和 `location.replace` 不会触发 UL；微信等内置浏览器会拦截 scheme。如果确认属实，要加“在浏览器中打开”的引导。
 
 ---
@@ -476,7 +477,7 @@ lane = {
 
 ### 8.3 没登录的访客能看到什么
 
-- 只能看到实体类型。落地页不请求任何 homeserver 或网关，由 CSP 强制保证。
+- 只能看到实体类型。落地页不请求任何 homeserver 或网关，由 CSP 强制保证。**第九轮修改：** 浏览器仍然不请求（CSP 不变）；落地页的服务端会请求本发布线自己的 homeserver，公开群的群名、简介、人数、加密和头像，以及本服务器用户的昵称，访客能看到（G1–G6）。
 - 链接里**不放会话令牌或认证令牌**。邀请码、分享令牌这类能力型令牌，等将来有了后端再单独设计，**而且永远不经 scheme 转交**。v1 只预留 `/invite/` 路径。
 - 服务器日志里会出现路径上的 ID，这是放弃片段的代价，可以接受。
 - **L2（E8）：** 对所有 kind，访客看到的都只有类型，以及页面类 kind 的页面名，见 §6.5。公开对象（比如音乐帖子）要给访客看内容的话，是另一种页面，要等 B8 读法二或 Q-M 定下来再设计，不放进这个落地页。
@@ -750,3 +751,24 @@ lane = {
 2. zymi-services：`crates/zymi-core/src/links.rs` 同上，`DeepLink` 的房间两种加 `via`；FFI 和 wasm 的绑定加字段；`fixtures/links/vectors.json` 从本仓库复制；`docs/links.md` 同步；重新出 xcframework 和 wasm。
 3. zim 和 zymi-ios：`ZimShareLinks` 和 `ZymiShareLinks` 的 `matrixTo(for:)` 把 `via` 写回 matrix.to（IMKit 的 `ChatLink` 读得懂 `?via=`），换上新的 ZymiCore；资料页和加入确认页显示“来自 <服务器>”（F6，可以单独排期）。
 4. homeserver：dev 线打开联邦（运维，不在本仓库）。
+
+### 第九轮：分享页按设计 G 显示公开群（负责人 12-16，item 348）
+
+负责人的决定：分享链接落地页按原型 G「气泡群聊」定稿；“同意 H5 服务器持有一个只读账号的 token 取公开群头像（token 放服务器端密钥，不进前端、不进仓库），推翻 SPEC 6.5 相应约定”；私密群和不存在的群输出完全相同的页面；浏览器 CSP 不变、浏览器不请求 Matrix。
+
+| 编号 | 改了哪一节 | 内容 |
+|---|---|---|
+| G1 | §6.5、§8.3 | 推翻“落地页不发请求、没有密钥”：落地页的**服务端**（`landing/share-server.js`）对房间和用户链接请求本发布线的 homeserver（`config/lanes/<lane>.json` 的 `share.homeserver`，不下发给页面）。浏览器不变：CSP 仍是 `connect-src 'none'`、`script-src 'self'`、`style-src 'self'`、`img-src 'self'`，页面只加载本源的文件 |
+| G2 | §6.5 | **公开群的判定**：不带 token 调 `GET /_matrix/client/v1/room_summary/{id 或别名}`，返回 200、`join_rule` 是 `public`、不是 space（`room_type` 为空或 `m.room`），才算公开群。只看 `join_rule`，不要求 `world_readable` 或 `guest_can_join`：普通的公开群大多没开这两项，要求了就几乎都显示成私密页；而 `join_rule: public` 正是“任何人都能加入”，和页面上的“在 Zymi 中打开”一致。`knock`、`restricted`、`invite` 一律不算 |
+| G3 | §6.5、§8.3 | **私密和不存在不可区分**：私密、knock、restricted、space、不存在、403、400（缺 via）、5xx、超时、答复读不懂、别的服务器的，都是同一个值 `{"state":"locked"}`，走同一条代码路径，页面字节和响应头完全一致、状态码都是 200。每次房间查询（含缓存命中、含公开群）至少耗时 400 ms，抹平“不存在比私密快”的计时差。结果缓存 60 秒，两种结果一样 |
+| G4 | §8.2、§8.3 | **只问自己**：只查本服务器的名字（别名或房间 ID 的服务器部分等于 `server_name`；v12 房间 ID 没有服务器部分，照查）。链接里的 `via` **不转交** homeserver，所以访客无法让 homeserver 去联系别的服务器。别的服务器的房间显示 G3 的同一页，别的服务器的用户显示通用名片 |
+| G5 | §8.3 | **头像和 token**：只读账号的 access token 只放在服务器端环境变量 `LINKS_MATRIX_TOKEN`（开发机上的密钥文件，见 `deploy/ec2/README.md`），不进仓库、不进配置、不下发页面。只用于 `/_a/<签名>`：签名（HMAC，密钥每次启动随机生成）只发给刚查到的公开群、本服务器的 `mxc`；代理取 192×192 缩略图，只放行 png/jpeg/webp、最大 256 KB，缓存一天；签名不对、被篡改、伪造，都回同一个 404。没有 token 时页面不给头像，用群名首字代替 |
+| G6 | §8.3 | **用户名片**：不带 token 调 `GET /_matrix/client/v3/profile/{user_id}` 取昵称；不显示用户头像（负责人批准的 token 用途只有公开群头像）。查不到、别的服务器的、出错，都显示通用名片“Zymi 用户”。用户“存在与否”能从有没有昵称看出来，这一点与群不同，没有要求隐藏 |
+
+其他：
+
+- 显示的文字一律清理：去掉控制字符和双向覆盖字符（防止反向显示冒充），合并空白，群名最多 64 字、简介最多 240 字；页面里只用 `textContent` 写入，数据块里的 `<`、`>`、`&` 转义。
+- 消息链接（房间 + `event_id`）显示所在群的卡片，“打开”按钮直达消息。其他 kind（任务、目标等）、首页、别的发布线的页面不变。`malformed`、`unknown_kind`、`reserved` 用 G 的“打不开”视觉，文案不变，仍返回 404。
+- 声音默认打开，第一次触摸、点击或按键时解锁并补播开场音效；减少动效和不支持时的降级沿用原型。
+- 证明：`npm run check` 的第 4 部分用假 homeserver 覆盖上面每一种失败情况（字节和响应头一致、计时差、不问别的服务器、不转交 via、转义、token 不外泄、头像代理拒绝篡改），见 `artifacts/landing/<ts>/summary.json`。真实 dev homeserver 只实测到“不带 token 的 room_summary 可用”（404 和 400 两种答复），**还没有拿到一个公开群的 200 答复核对字段名**（`encryption` 和 `im.nheko.summary.encryption` 都读）。
+- 上线顺序：先 to-dev 验收，正式环境 to.zymi.app 等负责人批准，并且要正式环境自己的只读账号 token。

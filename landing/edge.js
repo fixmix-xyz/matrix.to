@@ -27,6 +27,9 @@ limitations under the License.
 // - `/preview/<name>/`: a design preview the lane's config lists under `previews` (dev only; built from
 //   preview/<name>/), with its own CSP (the prototypes use inline script and style) and noindex. `/preview/<name>`
 //   redirects to the slash form so the preview's relative asset paths resolve. No other path is affected.
+// - a room or user link, when the host passes a `share` (landing/share-server.js, round 9): the same page with what
+//   a visitor may see in a JSON data block; `/_a/<signed>`: a public room's avatar. The browser still requests
+//   nothing but this origin.
 // The path is read raw (`%2F` stays encoded): the host must hand the original path to this function.
 
 import { linkParse } from "./links.js";
@@ -75,14 +78,36 @@ export function route(rawPath, site) {
     return { status: verdict.reject ? 404 : 200, ...page };
 }
 
+const NOT_FOUND = { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n" };
+
+/**
+ * `route`, plus the share data (round 9): with a `share` (`{lookup(link), avatar(path)}`), a room or user link's
+ * page carries what the lane's homeserver says a visitor may see, and `/_a/…` serves a public room's avatar.
+ * Every non-public room gets the same bytes (share-server.js decides that; this only injects).
+ */
+export async function respond(rawPath, rawQuery, site, share, inject) {
+    const path = rawPath.split("?")[0].split("#")[0] || "/";
+    if (share && path.startsWith("/_a/")) {
+        const avatar = await share.avatar(path);
+        return avatar ? { status: 200, type: avatar.type, body: avatar.body, cache: "public, max-age=86400" } : NOT_FOUND;
+    }
+    const result = route(rawPath, site);
+    if (!share || result.status !== 200 || result.body !== site.files.get("/index.html")?.body) return result;
+    const links = site.config.links;
+    const verdict = linkParse(`https://${links.hosts[0]}${path}${rawQuery}`, links);
+    if (!verdict.link) return result;
+    const data = await share.lookup(verdict.link);
+    return data ? { ...result, body: inject(result.body, data) } : result;
+}
+
 /** The Fetch API wrapper: `export default {fetch: request => handleRequest(request, site)}` on a worker. */
-export function handleRequest(request, site) {
+export async function handleRequest(request, site, share = null, inject = null) {
     if (request.method !== "GET" && request.method !== "HEAD") {
         return new Response("Method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...SECURITY_HEADERS } });
     }
     const url = new URL(request.url);
-    const result = route(url.pathname, site);
-    const headers = { "Content-Type": result.type, "Cache-Control": "no-cache", ...(result.preview ? PREVIEW_HEADERS : SECURITY_HEADERS) };
+    const result = await respond(url.pathname, url.search, site, share, inject);
+    const headers = { "Content-Type": result.type, "Cache-Control": result.cache ?? "no-cache", ...(result.preview ? PREVIEW_HEADERS : SECURITY_HEADERS) };
     if (result.location) headers.Location = result.location;
     return new Response(request.method === "HEAD" ? null : result.body, { status: result.status, headers });
 }

@@ -17,10 +17,16 @@ limitations under the License.
 // The landing page in the browser (SPEC-deeplink.md §6.5): it reads its own address with the same parser the
 // edge function uses, shows only the link's type (never an id, never a path segment: §8.3), and offers the
 // handoff `<scheme>://open/…` built from the parse result. A legacy matrix.to fragment is parsed here (the
-// server never sees fragments) and replaced by the canonical path rebuilt from the result. No requests.
+// server never sees fragments) and replaced by the canonical path rebuilt from the result. No requests but this
+// origin's files.
+//
+// Round 9 (item 348): room and user links and rejected links show design G (share/share-page.js) with what the
+// server put in #share-data, a public room's name, topic, members and avatar, or a user's display name; never an
+// id or a path segment. Every other kind keeps this page.
 
 import site from "/config.js";
 import { linkBuild, linkHandoff, linkParse, linkType } from "/links.js";
+import { renderShare, shareData } from "/share/share-page.js";
 
 const TEXT = {
     zh: {
@@ -116,11 +122,45 @@ function mascot() {
     return hero;
 }
 
+/** The "open in Zymi" links for this device: one per platform with a scheme, without duplicates. */
+function offersFor(link) {
+    const offers = [];
+    for (const platform of platforms()) {
+        const handoff = linkHandoff(link, site.links, platform);
+        if (handoff.url && !offers.some(o => o.url === handoff.url)) offers.push({ platform, url: handoff.url });
+    }
+    return offers;
+}
+
+/** Design G for room and user links and for rejects (round 9). */
+function renderG(state, language, t) {
+    const { verdict } = state;
+    const toggle = () => render(state, language === "zh" ? "en" : "zh", true);
+    document.documentElement.lang = language === "zh" ? "zh-Hans" : "en";
+    if (verdict.reject) {
+        const message = verdict.reject === "unknown_kind" ? t.unknownKind : verdict.reject === "reserved" ? t.reserved : t.invalid;
+        document.body.dataset.status = verdict.reject;
+        return renderShare({ page: "invalid", reject: verdict.reject, heading: message, lead: message === t.invalid ? t.invalidHint : t.updateHint,
+            lang: language, t, offers: [], stores: [], openLabel: t.open, onLanguage: toggle });
+    }
+    const link = verdict.link;
+    const data = shareData();
+    const page = link.kind === "user" ? "user" : data?.state === "public" && data.room ? "public" : "locked";
+    const stores = Object.entries(site.stores || {}).filter(([platform, url]) => url && platforms().includes(platform));
+    document.body.dataset.status = "link";
+    return renderShare({ page, data, lang: language, t, offers: offersFor(link), stores,
+        openLabel: link.kind === "user" ? (language === "zh" ? "在 Zymi 中查看" : "View in Zymi") : t.open, onLanguage: toggle });
+}
+
 /** The face for what the page says: glad for a link, curious at home, surprised when it can't open. */
 const MOOD = { home: "neutral", link: "familiar" };
 
 function render(state, language, again = false) {
     const t = TEXT[language];
+    if (state.verdict.reject || (state.verdict.link && ["user", "room"].includes(state.verdict.link.kind))) {
+        renderG(state, language, t);
+        return;
+    }
     document.documentElement.lang = language === "zh" ? "zh-Hans" : "en";
     const main = document.querySelector("main");
     main.replaceChildren();

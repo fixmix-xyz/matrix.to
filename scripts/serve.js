@@ -11,6 +11,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { handleRequest, SECURITY_HEADERS } from "../landing/edge.js";
+import { createShare, injectShareData } from "../landing/share-server.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png" };
@@ -33,16 +34,26 @@ export async function loadSite(lane) {
 }
 
 /**
+ * The share lookups (round 9) for a lane whose config has `share.homeserver`, or null. The read-only account's
+ * token comes from the environment (LINKS_MATRIX_TOKEN), never from the repository or the config.
+ */
+export function shareFor(site, env = process.env, overrides = {}) {
+    const homeserver = site.config.share?.homeserver;
+    if (!homeserver) return null;
+    return createShare({ homeserver, serverName: site.config.links.server_name, token: env.LINKS_MATRIX_TOKEN ?? "", ...overrides });
+}
+
+/**
  * An http.Server answering every request through `handleRequest`. A request target that is not an origin-form path
  * (`OPTIONS *`, `GET http://other/`) or a method the Fetch API refuses (TRACE, CONNECT) gets a 400, never a crash.
  */
-export function createLandingServer(site, { log = () => {} } = {}) {
+export function createLandingServer(site, { log = () => {}, share = null } = {}) {
     const server = http.createServer(async (req, res) => {
         let response;
         try {
             // req.url is the raw request target: nothing decoded, as §6.5 requires of the host.
             if (!req.url.startsWith("/")) throw new TypeError("not an origin-form request target");
-            response = handleRequest(new Request(`http://landing${req.url}`, { method: req.method }), site);
+            response = await handleRequest(new Request(`http://landing${req.url}`, { method: req.method }), site, share, injectShareData);
         } catch {
             response = new Response("Bad request\n", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8", ...SECURITY_HEADERS } });
         }
@@ -62,7 +73,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const lane = option("--lane", process.env.LANDING_LANE || "dev");
     const host = option("--host", "127.0.0.1");
     const port = Number(option("--port", "5000"));
-    const server = createLandingServer(await loadSite(lane), { log: console.log });
+    const site = await loadSite(lane);
+    const share = shareFor(site);
+    const server = createLandingServer(site, { log: console.log, share });
+    if (share) console.log(`share pages from ${site.config.share.homeserver}; avatars ${process.env.LINKS_MATRIX_TOKEN ? "on" : "off (no LINKS_MATRIX_TOKEN)"}`);
     // The container runs node as PID 1, which gets no default signal handling: stop at once, nothing is in flight
     // that matters.
     for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
