@@ -14,7 +14,7 @@ import { handleRequest, SECURITY_HEADERS } from "../landing/edge.js";
 import { createShare, injectShareData } from "../landing/share-server.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".webp": "image/webp" };
 
 /** The built files as the edge function's `site`. */
 export async function loadSite(lane) {
