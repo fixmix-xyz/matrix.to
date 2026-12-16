@@ -75,12 +75,13 @@ function el(tag, attributes = {}, ...children) {
 /** The title as one span per character, which the bubbles spell before the real text fades in. */
 function title(text) {
     const h1 = el("h1", { class: "b-title f-wait" });
-    [...text].forEach((ch, i) => {
-        if (ch === " ") { h1.append(" "); return; }
-        const span = el("span", { class: "ch" }, ch);
-        span.style.setProperty("--i", String(i));
-        h1.append(span);
-    });
+    // Latin words stay whole (one nowrap span each), so a line breaks between words; CJK breaks anywhere.
+    let i = 0;
+    for (const token of text.match(/[\p{Script=Latin}\p{N}'’.,!?&-]+|\s+|./gu) ?? []) {
+        if (/^\s+$/.test(token)) { h1.append(" "); i += token.length; continue; }
+        const chars = [...token].map(ch => { const span = el("span", { class: "ch" }, ch); span.style.setProperty("--i", String(i++)); return span; });
+        if (chars.length === 1) h1.append(chars[0]); else h1.append(el("span", { class: "w" }, ...chars));
+    }
     return h1;
 }
 

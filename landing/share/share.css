@@ -360,3 +360,4 @@ html.rm .g-door-bubble { transform: translateX(-50%); transition: opacity .3s ea
 /* The production page's language switch is a button (the prototype's was a label). */
 button.lang { appearance: none; border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
 button.lang:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+.b-title .w { white-space: nowrap; }

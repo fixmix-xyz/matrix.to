@@ -1,6 +1,6 @@
 {
   "lane": "dev",
-  "stamp": "2026-12-16T08-14-47-708Z",
+  "stamp": "2026-12-16T08-28-04-079Z",
   "checks": 134,
   "failed": 0,
   "skipped": [
@@ -1320,8 +1320,8 @@
       "group": "share-locked",
       "name": "timing floor 400 ms, spread under 60 ms",
       "ok": true,
-      "min": 400.1781669999982,
-      "spread": 2.8444580000032147
+      "min": 400.6454999999987,
+      "spread": 3.873333999999886
     },
     {
       "group": "share-locked",
@@ -1339,7 +1339,7 @@
           "topic": "每周六 出发 <b>新手</b>",
           "members": 128,
           "encrypted": true,
-          "avatar": "/_a/bXhjOi8vZGV2Lnp5bWkuYXBwL2FiY0F2YXRhcg.i-Vz96XmU2AabP_3kpf55_guPvDx3wE0"
+          "avatar": "/_a/bXhjOi8vZGV2Lnp5bWkuYXBwL2FiY0F2YXRhcg.Z_fIl4oqH-SyDcv1BgyL_DqmLb9IfFeu"
         }
       }
     },
@@ -1352,7 +1352,7 @@
       "group": "share-public",
       "name": "public answers after the floor too",
       "ok": true,
-      "ms": 402.12116700000115
+      "ms": 402.53333399999974
     },
     {
       "group": "share-public",
