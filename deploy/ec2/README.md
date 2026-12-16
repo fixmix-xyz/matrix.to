@@ -10,8 +10,11 @@ ALB zymi-dev (to-dev.zymi.app, HTTPS, *.zymi.app cert) ──► host :8110 ─�
 ```
 
 The container runs `scripts/serve.js`, the same server as `npm start`, so the status codes come from the link
-parser (`linkParse`) exactly as in `npm run check`. It never makes a request of its own, has no secrets, and
-writes nothing (read-only root filesystem, no capabilities). It is its own Compose project, `zymi-links-dev`, so
+parser (`linkParse`) exactly as in `npm run check`. It writes nothing (read-only root filesystem, no capabilities).
+Since SPEC-deeplink round 9 (item 348) it makes requests of its own, to dev's homeserver only
+(`share.homeserver` in `config/lanes/dev.json`, `https://matrix-dev.zymi.app`): `room_summary` and `profile` without
+a token, and public rooms' avatar thumbnails with a read-only account's token, its one secret (below). The browser
+still requests nothing but this origin. It is its own Compose project, `zymi-links-dev`, so
 no command here can touch the `zymi-dev` stack.
 
 ## AWS resources
@@ -45,6 +48,15 @@ Without `preview` that is about 25 KB gzipped, 33 KB as base64, small enough to 
 `preview/g` adds about 440 KB gzipped (its sounds are MP3s, which do not compress), too much for one command: send
 the base64 in chunks of at most 60 KB, each its own command appending to `$D/source.tar.gz.b64`, then decode that
 file in the command that builds. The whole repository is 1 MB.
+
+## The homeserver token (round 9)
+
+`LINKS_MATRIX_TOKEN` is the access token of a read-only Matrix account on dev (no rooms, no admin), used only to
+fetch a public room's own-server avatar thumbnail. It lives in `/srv/zymi/links-dev/secrets.env` (owner root, mode
+0600), one line `LINKS_MATRIX_TOKEN=<token>`, which `compose.yaml` loads with `required: false` (Compose 2.24 or
+later): without the file the page draws the group name's first letter instead of the avatar. It is never in the
+repository, in `compose.env`, in the image or in a page. The server's log says at start whether avatars are on.
+Rotate it by replacing the file and running the same `up -d --wait`.
 
 ## Design previews
 
@@ -101,6 +113,9 @@ From anywhere:
 - `curl -s https://app-site-association.cdn-apple.com/a/v1/to-dev.zymi.app` → the same `appIDs`. iOS fetches the
   file from Apple's CDN, not from the host, so after an `app_ids` change this is what devices see. It can lag the
   host.
+- Round 9: `curl -s https://to-dev.zymi.app/r/<a public room's alias>:dev.zymi.app | grep share-data` shows
+  `"state":"public"` with the group's name; a private room's alias and a made-up one return byte-identical pages
+  (`cmp`), each `{"state":"locked"}`.
 - `curl -sI https://to-dev.zymi.app/preview/g/` → 200 with the preview CSP and `x-robots-tag: noindex`;
   `/preview/g` → 308 to `/preview/g/`.
 - `aws elbv2 describe-target-health` on `zymi-dev-links` → `healthy`; `https://dev.zymi.app/ready` and

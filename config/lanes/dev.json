@@ -27,5 +27,9 @@
     "macos": ""
   },
   "owner_only_notice": true,
-  "previews": ["g"]
+  "previews": ["g"],
+  "share": {
+    "about": "Round 9 (item 348): room and user links show what dev's homeserver lets a visitor see, looked up by the landing server (never the browser). The read-only account's token is LINKS_MATRIX_TOKEN in the host's secrets file, never here. Not sent to the page.",
+    "homeserver": "https://matrix-dev.zymi.app"
+  }
 }

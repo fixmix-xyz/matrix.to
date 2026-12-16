@@ -14,6 +14,11 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 128m
+    # Round 9 (SPEC-deeplink.md G5): the read-only homeserver account's token, LINKS_MATRIX_TOKEN=…, in a root-only
+    # file on the host, never in the repository or compose.env. Without the file the page simply has no avatars.
+    env_file:
+      - path: ${LINKS_SECRETS_FILE:-/srv/zymi/links-dev/secrets.env}
+        required: false
     # The host security group admits this port only from the dev load balancer.
     ports:
       - "${LINKS_BIND_HOST:-127.0.0.1}:${LINKS_HTTP_PORT:-8110}:8080"
