@@ -15,6 +15,7 @@ WORKDIR /app
 COPY package.json ./
 COPY config config
 COPY landing landing
+COPY preview preview
 COPY scripts/build.js scripts/serve.js scripts/
 # Validates the lane's config and writes build/<lane>: a bad config fails the image build, not the deploy.
 RUN node scripts/build.js --lane "${LANE}"

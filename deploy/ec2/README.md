@@ -40,8 +40,18 @@ of the host (checked below).
 | `/srv/zymi/deployments/links-dev-<yyyymmdd>-<short sha>/` | `source.tar.gz` (the archive as sent) and `source/` (unpacked: the image's sources at the deployed commit), `release.json` (the commit and image deployed), `rollback.txt` (the previous `LINKS_IMAGE`). The first release's directory also has `aws-resources.json`. |
 
 The host has no GitHub key. The source goes over as a `git archive` of only what the image needs (`package.json`,
-`config`, `landing`, `scripts/build.js`, `scripts/serve.js`, `Dockerfile`, `.dockerignore`, `deploy`): about 25 KB
-gzipped, 33 KB as base64, small enough to travel inline in the SSM command. The whole repository is 1 MB and is not.
+`config`, `landing`, `preview`, `scripts/build.js`, `scripts/serve.js`, `Dockerfile`, `.dockerignore`, `deploy`).
+Without `preview` that is about 25 KB gzipped, 33 KB as base64, small enough to travel inline in one SSM command.
+`preview/g` adds about 440 KB gzipped (its sounds are MP3s, which do not compress), too much for one command: send
+the base64 in chunks of at most 60 KB, each its own command appending to `$D/source.tar.gz.b64`, then decode that
+file in the command that builds. The whole repository is 1 MB.
+
+## Design previews
+
+`/preview/<name>/` serves `preview/<name>/` for the names in the lane's `previews` (`config/lanes/dev.json`: `["g"]`,
+the share page's chosen design, item 348). It is a static prototype with fake data: no request, no link parsing.
+It has its own CSP (inline script and style allowed, still `connect-src 'none'`) and `X-Robots-Tag: noindex`;
+every other path keeps the page's headers and status codes. A lane without `previews` serves none.
 
 ## Deploy
 
@@ -51,7 +61,7 @@ Over SSM (`aws ssm send-command --document-name AWS-RunShellScript`, the script 
 ```sh
 D=/srv/zymi/deployments/links-dev-$(date -u +%Y%m%d)-${SHA:0:7}
 mkdir -p "$D/source" && base64 -d <<'B64' | tar -xz -C "$D/source"
-<git archive --format=tar.gz $SHA package.json config landing scripts/build.js scripts/serve.js Dockerfile .dockerignore deploy | base64>
+<git archive --format=tar.gz $SHA package.json config landing preview scripts/build.js scripts/serve.js Dockerfile .dockerignore deploy | base64>
 B64
 cd "$D/source"
 docker build --build-arg LANE=dev --build-arg VCS_REF=$SHA -t zymi-links:dev-${SHA:0:7} .
@@ -91,6 +101,8 @@ From anywhere:
 - `curl -s https://app-site-association.cdn-apple.com/a/v1/to-dev.zymi.app` → the same `appIDs`. iOS fetches the
   file from Apple's CDN, not from the host, so after an `app_ids` change this is what devices see. It can lag the
   host.
+- `curl -sI https://to-dev.zymi.app/preview/g/` → 200 with the preview CSP and `x-robots-tag: noindex`;
+  `/preview/g` → 308 to `/preview/g/`.
 - `aws elbv2 describe-target-health` on `zymi-dev-links` → `healthy`; `https://dev.zymi.app/ready` and
   `https://matrix-dev.zymi.app/_matrix/client/versions` still answer 200.
 
