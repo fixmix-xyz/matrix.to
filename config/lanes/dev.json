@@ -26,5 +26,6 @@
     "ios": "",
     "macos": ""
   },
-  "owner_only_notice": true
+  "owner_only_notice": true,
+  "previews": ["g"]
 }

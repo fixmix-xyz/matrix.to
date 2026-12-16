@@ -24,6 +24,9 @@ limitations under the License.
 //   why, as the app does). §6.5 judges only the canonical prefixes and falls back to the home page elsewhere; this
 //   judges every path, so `/U/…`, `//task/…` or a future kind (`/settings/…`) answer 404 with "update the app",
 //   the same as the app says, instead of a 200 home page.
+// - `/preview/<name>/`: a design preview the lane's config lists under `previews` (dev only; built from
+//   preview/<name>/), with its own CSP (the prototypes use inline script and style) and noindex. `/preview/<name>`
+//   redirects to the slash form so the preview's relative asset paths resolve. No other path is affected.
 // The path is read raw (`%2F` stays encoded): the host must hand the original path to this function.
 
 import { linkParse } from "./links.js";
@@ -39,6 +42,14 @@ export const SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
 };
 
+/** A preview's headers: the same policy, except inline script and style (the prototypes are single files). */
+export const PREVIEW_HEADERS = {
+    ...SECURITY_HEADERS,
+    "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+        + "connect-src 'none'; font-src 'none'; media-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "X-Robots-Tag": "noindex",
+};
+
 /**
  * Decides the response for a raw path. `site` is `{config, files}`: the lane's config (`config/lanes/<lane>.json`)
  * and the built files, `Map(path → {type, body})`, with the page at `/index.html`.
@@ -50,6 +61,12 @@ export function route(rawPath, site) {
     if (path.startsWith("/.well-known/")) {
         const file = site.files.get(path);
         return file ? { status: 200, ...file } : { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n" };
+    }
+    const preview = /^\/preview\/([a-z0-9-]+)(\/.*)?$/.exec(path);
+    if (preview && (site.config.previews ?? []).includes(preview[1])) {
+        if (!preview[2]) return { status: 308, location: `${path}/`, type: "text/plain; charset=utf-8", body: "Moved\n", preview: true };
+        const file = site.files.get(preview[2] === "/" ? `${path}index.html` : path);
+        return file ? { status: 200, ...file, preview: true } : { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n", preview: true };
     }
     const file = path !== "/" && site.files.get(path);
     if (file) return { status: 200, ...file };
@@ -65,6 +82,7 @@ export function handleRequest(request, site) {
     }
     const url = new URL(request.url);
     const result = route(url.pathname, site);
-    const headers = { "Content-Type": result.type, "Cache-Control": "no-cache", ...SECURITY_HEADERS };
+    const headers = { "Content-Type": result.type, "Cache-Control": "no-cache", ...(result.preview ? PREVIEW_HEADERS : SECURITY_HEADERS) };
+    if (result.location) headers.Location = result.location;
     return new Response(request.method === "HEAD" ? null : result.body, { status: result.status, headers });
 }
