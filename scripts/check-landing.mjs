@@ -245,7 +245,7 @@ const hs = http.createServer(async (req, res) => {
 await new Promise(resolve => hs.listen(0, "127.0.0.1", resolve));
 const hsOrigin = `http://127.0.0.1:${hs.address().port}`;
 const FLOOR = 400;
-const shareServer = createLandingServer(site, { share: shareFor(site, { LINKS_MATRIX_TOKEN: TOKEN }, { homeserver: hsOrigin, timeoutMs: 700, floorMs: FLOOR }) });
+const shareServer = createLandingServer(site, { share: shareFor(site, { LINKS_SHARE_LOOKUPS: "on", LINKS_MATRIX_TOKEN: TOKEN }, { homeserver: hsOrigin, timeoutMs: 700, floorMs: FLOOR }) });
 await new Promise(resolve => shareServer.listen(0, "127.0.0.1", resolve));
 const shareOrigin = `http://127.0.0.1:${shareServer.address().port}`;
 function shareGet(rawPath) {
@@ -262,6 +262,21 @@ function shareGet(rawPath) {
 }
 const dataOf = body => { const m = /<script type="application\/json" id="share-data">([^<]*)<\/script>/.exec(body.toString("utf8")); return m ? JSON.parse(m[1]) : null; };
 const headersOf = r => JSON.stringify(Object.entries(r.headers).filter(([k]) => !["date", "connection", "keep-alive"].includes(k)).sort());
+
+// Lookups are off unless the environment turns them on: the static first deploy (no token, no outbound request).
+check("share-switch", "off by default, and for any value but on", shareFor(site, {}) === null && shareFor(site, { LINKS_SHARE_LOOKUPS: "1", LINKS_MATRIX_TOKEN: TOKEN }) === null
+    && shareFor(site, { LINKS_SHARE_LOOKUPS: "on" }) !== null, {});
+{
+    const before = hsLog.length;
+    const off = createLandingServer(site, { share: shareFor(site, { LINKS_MATRIX_TOKEN: TOKEN }) });
+    await new Promise(resolve => off.listen(0, "127.0.0.1", resolve));
+    const body = await new Promise((resolve, reject) => {
+        http.get(`http://127.0.0.1:${off.address().port}/r/pub:${S}`, res => { const c = []; res.on("data", d => c.push(d)); res.on("end", () => resolve(Buffer.concat(c).toString("utf8"))); }).on("error", reject);
+    });
+    off.close();
+    check("share-switch", "off: a public room's page is the static one and the homeserver is not asked",
+        !body.includes('id="share-data"') && body.includes("<!--share-data-->") && hsLog.length === before, { asked: hsLog.length - before });
+}
 
 // Locked: every non-public outcome, the same bytes and headers. Each path twice (the second is cached).
 const lockedPaths = ["priv", "knock", "restricted", "space", "missing", "forbidden", "err", "garbage", "timeout"].map(n => `/r/${n}:${S}`)
@@ -318,7 +333,7 @@ const everything = [...locked, pub, av, tampered, forged, junk].map(r => r.body.
 check("share-hs", "the token never reaches a response", !everything.includes(TOKEN), {});
 
 // Without a token: no avatar at all (the page draws the initial).
-const noToken = createLandingServer(site, { share: shareFor(site, {}, { homeserver: hsOrigin, timeoutMs: 700, floorMs: 0 }) });
+const noToken = createLandingServer(site, { share: shareFor(site, { LINKS_SHARE_LOOKUPS: "on" }, { homeserver: hsOrigin, timeoutMs: 700, floorMs: 0 }) });
 await new Promise(resolve => noToken.listen(0, "127.0.0.1", resolve));
 const noTokenData = await new Promise((resolve, reject) => {
     http.get(`http://127.0.0.1:${noToken.address().port}/r/pub:${S}`, res => { const c = []; res.on("data", d => c.push(d)); res.on("end", () => resolve(dataOf(Buffer.concat(c)))); }).on("error", reject);

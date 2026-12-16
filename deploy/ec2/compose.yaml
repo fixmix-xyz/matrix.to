@@ -16,6 +16,10 @@ services:
     mem_limit: 128m
     # Round 9 (SPEC-deeplink.md G5): the read-only homeserver account's token, LINKS_MATRIX_TOKEN=…, in a root-only
     # file on the host, never in the repository or compose.env. Without the file the page simply has no avatars.
+    # Round 9 lookups: off (the static page: every room locked, every user generic) unless compose.env sets
+    # LINKS_SHARE_LOOKUPS=on. Not a secret.
+    environment:
+      LINKS_SHARE_LOOKUPS: ${LINKS_SHARE_LOOKUPS:-off}
     env_file:
       - path: ${LINKS_SECRETS_FILE:-/srv/zymi/links-dev/secrets.env}
         required: false

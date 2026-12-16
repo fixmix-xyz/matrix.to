@@ -34,12 +34,15 @@ export async function loadSite(lane) {
 }
 
 /**
- * The share lookups (round 9) for a lane whose config has `share.homeserver`, or null. The read-only account's
- * token comes from the environment (LINKS_MATRIX_TOKEN), never from the repository or the config.
+ * The share lookups (round 9) for a lane whose config has `share.homeserver` and whose environment turns them on
+ * (LINKS_SHARE_LOOKUPS=on), or null. Off by default: the page is then static, design G for every room and user
+ * without asking the homeserver (every room shows the locked page, every user the generic card), with no outbound
+ * request and no token. The read-only account's token comes from the environment (LINKS_MATRIX_TOKEN), never from
+ * the repository or the config.
  */
 export function shareFor(site, env = process.env, overrides = {}) {
     const homeserver = site.config.share?.homeserver;
-    if (!homeserver) return null;
+    if (!homeserver || env.LINKS_SHARE_LOOKUPS !== "on") return null;
     return createShare({ homeserver, serverName: site.config.links.server_name, token: env.LINKS_MATRIX_TOKEN ?? "", ...overrides });
 }
 
@@ -76,7 +79,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const site = await loadSite(lane);
     const share = shareFor(site);
     const server = createLandingServer(site, { log: console.log, share });
-    if (share) console.log(`share pages from ${site.config.share.homeserver}; avatars ${process.env.LINKS_MATRIX_TOKEN ? "on" : "off (no LINKS_MATRIX_TOKEN)"}`);
+    console.log(share ? `share pages from ${site.config.share.homeserver}; avatars ${process.env.LINKS_MATRIX_TOKEN ? "on" : "off (no LINKS_MATRIX_TOKEN)"}`
+        : "share lookups off (LINKS_SHARE_LOOKUPS is not \"on\"): every room shows the locked page, every user the generic card");
     // The container runs node as PID 1, which gets no default signal handling: stop at once, nothing is in flight
     // that matters.
     for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
