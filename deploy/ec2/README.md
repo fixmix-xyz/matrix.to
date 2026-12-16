@@ -44,10 +44,10 @@ of the host (checked below).
 
 The host has no GitHub key. The source goes over as a `git archive` of only what the image needs (`package.json`,
 `config`, `landing`, `preview`, `scripts/build.js`, `scripts/serve.js`, `Dockerfile`, `.dockerignore`, `deploy`).
-Without `preview` that is about 25 KB gzipped, 33 KB as base64, small enough to travel inline in one SSM command.
-`preview/g` adds about 440 KB gzipped (its sounds are MP3s, which do not compress), too much for one command: send
-the base64 in chunks of at most 60 KB, each its own command appending to `$D/source.tar.gz.b64`, then decode that
-file in the command that builds. The whole repository is 1 MB.
+At `4bfe4b7` that is 778 KB gzipped, 1.05 MB as base64: `preview/g` is 440 KB of it and `landing/share` 307 KB (both
+carry the G sounds as MP3 and a PNG, which do not compress). Until round 9 it was 25 KB and went inline in one SSM
+command; now it is too much for one: send the base64 in chunks of at most 60 KB (18 at `4bfe4b7`), each its own
+command appending to `$D/source.tar.gz.b64`, then decode that file in the command that builds.
 
 ## Static first: share lookups off (default)
 
@@ -75,14 +75,24 @@ every other path keeps the page's headers and status codes. A lane without `prev
 
 ## Deploy
 
-Over SSM (`aws ssm send-command --document-name AWS-RunShellScript`, the script as one `commands` string), with
-`SHA` the commit being deployed:
+Over SSM (`aws ssm send-command --document-name AWS-RunShellScript`, each script as one `commands` string), with
+`SHA` the commit being deployed. One command per chunk, in order:
 
 ```sh
 D=/srv/zymi/deployments/links-dev-$(date -u +%Y%m%d)-${SHA:0:7}
-mkdir -p "$D/source" && base64 -d <<'B64' | tar -xz -C "$D/source"
-<git archive --format=tar.gz $SHA package.json config landing preview scripts/build.js scripts/serve.js Dockerfile .dockerignore deploy | base64>
+# chunk 1 only: test ! -e "$D" && install -d "$D"
+cat >> "$D/source.tar.gz.b64" <<'B64'
+<the next 60 KB of: git archive --format=tar.gz $SHA package.json config landing preview scripts/build.js scripts/serve.js Dockerfile .dockerignore deploy | base64>
 B64
+```
+
+Then one command that builds:
+
+```sh
+D=/srv/zymi/deployments/links-dev-$(date -u +%Y%m%d)-${SHA:0:7}
+base64 -d "$D/source.tar.gz.b64" > "$D/source.tar.gz" && rm "$D/source.tar.gz.b64"
+echo "<the archive's sha256>  $D/source.tar.gz" | sha256sum -c -
+mkdir -p "$D/source" && tar -xzf "$D/source.tar.gz" -C "$D/source"
 cd "$D/source"
 docker build --build-arg LANE=dev --build-arg VCS_REF=$SHA -t zymi-links:dev-${SHA:0:7} .
 # first deploy only: install -d /srv/zymi/links-dev && cp deploy/ec2/links-dev.compose.env.example /srv/zymi/links-dev/compose.env
@@ -101,6 +111,7 @@ running one is whatever `LINKS_IMAGE` in `compose.env` names.
 
 | Date (UTC) | Commit | Image | What changed | Rolls back to |
 | --- | --- | --- | --- | --- |
+| 2026-12-16 11:05 | `4bfe4b7` ([#4](https://github.com/fixmix-xyz/matrix.to/pull/4), [#5](https://github.com/fixmix-xyz/matrix.to/pull/5), [#6](https://github.com/fixmix-xyz/matrix.to/pull/6)) | `zymi-links:dev-4bfe4b7` | SPEC-deeplink round 9, static: room and user links get the design-G share page. Share lookups are off (`compose.env` has no `LINKS_SHARE_LOOKUPS`, no `secrets.env`), so every room shows the locked page and every user the generic card, with no outbound request; the log says so at start. `/preview/g/` serves the G prototype (preview CSP, `noindex`) and `/preview/g` is a 308 to it. The AASA is unchanged. First chunked upload (18 commands). Local checks: `artifacts/landing/2026-12-16T10-59-48-008Z`. | `zymi-links:dev-383739b` |
 | 2026-11-24 13:44 | `383739b` ([#3](https://github.com/fixmix-xyz/matrix.to/pull/3)) | `zymi-links:dev-383739b` | SPEC-deeplink round 8: links to another server's rooms and users are valid (no server-name check), so `/r/develop:topsecret.network` is now 200, and room links carry up to 3 `via` servers, which the page keeps in its handoff. The AASA is unchanged. | `zymi-links:dev-1ad40f7` |
 | 2026-11-19 11:41 | `1ad40f7` ([#2](https://github.com/fixmix-xyz/matrix.to/pull/2)) | `zymi-links:dev-1ad40f7` | The AASA's `appIDs` is `858257F65U.london.zymi.app`, the zymi-ios dev and TestFlight build, instead of the placeholder `VZZQ2Q6734.ai.pagepeek.app.zymi.dev`. Nothing else changed. Checked on a device the same day: a `to-dev.zymi.app` link opens the dev build (with `applinks:to-dev.zymi.app`); the page's "Open Zymi" button was not checked separately. | `zymi-links:dev-dbbb140` |
 | 2026-11-18 | `dbbb140` ([#1](https://github.com/fixmix-xyz/matrix.to/pull/1)) | `zymi-links:dev-dbbb140` | First deploy. Created the AWS resources above. | Nothing (first deploy): `docker compose ... down` |
