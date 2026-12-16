@@ -18,8 +18,17 @@
 //    - a room name with markup or bidi controls reaches the page as markup or reorders it;
 //    - the token reaches a response, or /_a/ proxies anything but a signed, own-server, small image;
 //    - a user card shows anything for another server's user or a missing one beyond the generic card.
+// 5. The locked page in direction ① "frosted glass" (item 348), in headless Chrome driven over the DevTools protocol.
+//    Failure modes first, each a check below:
+//    - a private, a missing and another server's room render different markup → the page tells them apart;
+//    - the title comes in letter by letter, or not by phrase;
+//    - a word under a finger does not turn into an emoji, or stays one after the finger lifts;
+//    - sound is off by default, or does not start on the first touch; no vibration on a touch;
+//    - wiping the glass does nothing; tilting the phone does nothing;
+//    - reduced motion still animates (an endless animation, a running scene);
+//    - the page requests anything but this origin (the CSP is unchanged, so that would show as a broken page).
 // Exit code 1 on any failure.
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
@@ -198,9 +207,114 @@ const legacy = await chromeRun([`--user-agent=${UA.iphone}`, "--dump-dom"], `${o
 check("page", "legacy-fragment-replaced", /data-status="link"/.test(legacy) && legacy.includes(`href="zymi-dev://open/r/team-alpha:${S}"`), {});
 // Design G stays within the page's CSP: every request is to this origin (the CSP is unchanged, so anything else is
 // blocked, which would show as a missing stylesheet or script: the title spans prove share-page.js and share.css ran).
-check("page", "design G rendered under the unchanged CSP", /<h1 class="b-title[^"]*"><span class="ch"/.test(await fs.readFile(path.join(out, "room-zh-mac.html"), "utf8")), {});
+check("page", "design G rendered under the unchanged CSP", /<h1 class="b-title[^"]*">(<span class="w">)?<span class="ch"/.test(await fs.readFile(path.join(out, "user-zh-iphone.html"), "utf8")), {});
+check("page", "the locked room in frosted glass under the unchanged CSP", /<h1 class="fg-title"[^>]*><span class="ph"/.test(await fs.readFile(path.join(out, "room-zh-mac.html"), "utf8")), {});
 const evil = await chromeRun([`--user-agent=${UA.iphone}`, "--dump-dom"], `${origin}/#//evil.example/`);
 check("page", "legacy-protocol-relative-rejected", /data-status="malformed"/.test(evil), {});
+// 5. The locked page, direction ① "frosted glass". This server has no homeserver, so every room is locked.
+// The CSP changed in one place only (item 348, owner-approved): font-src 'self', for the title font.
+{
+    const csp = (await get("/")).headers["content-security-policy"];
+    check("fog", "CSP: font-src 'self', everything else as before", csp === "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; "
+        + "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", { csp });
+    const font = await get("/share/fonts/dm-serif-display-400.woff2"), licence = await get("/share/fonts/OFL.txt");
+    check("fog", "font served as font/woff2, with its OFL licence", font.status === 200 && font.headers["content-type"] === "font/woff2" && font.body.length < 30000
+        && licence.status === 200 && /SIL Open Font License, Version 1\.1/.test(licence.body.toString()), { status: font.status, type: font.headers["content-type"], bytes: font.body.length, licence: licence.status });
+}
+const lockedRooms = [["private", "/roomid/owtPMO14G1v6Yl9KlRjjDmlKdVC5NbSUPqbiF2Fru30"], ["missing", `/r/nobody-here:${S}`], ["other-server", "/r/team:other.example"]];
+const lockedDom = [];
+for (const [name, rawPath] of lockedRooms) {
+    const dom = await chromeRun([`--user-agent=${UA.iphone}`, "--accept-lang=zh-CN", "--lang=zh-CN", "--dump-dom"], `${origin}${rawPath}`);
+    const app = /<div id="app">[\s\S]*<\/div>/.exec(dom)?.[0] ?? "";
+    // The handoff carries the link itself; "go" (entrance started), "on" (a word showing its emoji) and "gone" (the
+    // wipe hint) are moments in time, not the room.
+    await fs.writeFile(path.join(out, `fog-${name}.html`), app);
+    lockedDom.push({ name, app: app.replace(/href="zymi-dev:\/\/[^"]*"/g, 'href="(handoff)"').replace(/class="(w(?: short)?) on"/g, 'class="$1"').replace(/ gone"/g, '"').replace('class="fg go"', 'class="fg"') });
+}
+check("fog", "private, missing and another server's room: the same markup", lockedDom[0].app.includes('class="fg-title"') && lockedDom.every(d => d.app === lockedDom[0].app),
+    { lengths: lockedDom.map(d => d.app.length) });
+check("fog", "no letter-by-letter title", !/<h1 class="fg-title"[^>]*>[\s\S]*class="ch"/.test(lockedDom[0].app), {});
+
+/** A page in headless Chrome over the DevTools protocol (Node's own WebSocket), as a phone. */
+async function cdpPage(rawPath, { lang = "zh-CN", reduced = false } = {}) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "landing-cdp-"));
+    const proc = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${dir}`, "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" });
+    let port = null;
+    for (let i = 0; i < 100 && !port; i++) { await new Promise(r => setTimeout(r, 100)); try { port = (await fs.readFile(path.join(dir, "DevToolsActivePort"), "utf8")).split("\n")[0]; } catch {} }
+    const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === "page");
+    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    let id = 0; const waiting = new Map(), requests = [];
+    ws.onmessage = m => {
+        const msg = JSON.parse(m.data);
+        if (msg.id && waiting.has(msg.id)) { waiting.get(msg.id)(msg); waiting.delete(msg.id); }
+        if (msg.method === "Network.requestWillBeSent") requests.push(msg.params.request.url);
+    };
+    const send = (method, params = {}) => new Promise(resolve => { const n = ++id; waiting.set(n, resolve); ws.send(JSON.stringify({ id: n, method, params })); });
+    const evaluate = async expression => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const touch = (type, x, y) => send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    await send("Network.enable"); await send("Page.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await send("Emulation.setUserAgentOverride", { userAgent: UA.iphone, acceptLanguage: lang });
+    if (reduced) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__vibrations = []; navigator.vibrate = p => { window.__vibrations.push(p); return true; };" });
+    await send("Page.navigate", { url: `${origin}${rawPath}` });
+    await sleep(4500);
+    const close = async () => { ws.close(); proc.kill(); await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); };
+    return { send, evaluate, touch, sleep, requests, close };
+}
+
+{
+    const p = await cdpPage(lockedRooms[0][1]);
+    const dom = await p.evaluate(`({ phrases: document.querySelectorAll(".fg-title .ph").length, words: [...document.querySelectorAll(".fg-title .w")].map(w => w.textContent),
+        emoji: [...document.querySelectorAll(".fg-title .wo")].every(i => i.complete && i.naturalWidth > 0 && i.src.startsWith(location.origin + "/share/emoji/")),
+        shown: getComputedStyle(document.querySelector(".fg-title .ph-in")).opacity, scene: !!window.ZFOG && !!ZFOG.debug() })`);
+    check("fog", "zh title by phrase (3), words whole, emoji from this origin", dom.phrases === 3 && dom.words.join("") === "这个群需要成员邀请才能加入" && dom.emoji && dom.shown === "1" && dom.scene, dom);
+    const before = await p.evaluate("ZFOG.debug()");
+    check("fog", "sound on by default, waiting for a gesture", before.wanted === true && before.sound === false, { before });
+    const word = await p.evaluate(`(() => { const r = [...document.querySelectorAll(".fg-title .w")].find(w => w.textContent === "成员").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await p.touch("touchStart", word[0], word[1]); await p.sleep(400);
+    const held = await p.evaluate(`[...document.querySelectorAll(".fg-title .w.on")].map(w => w.textContent)`);
+    await p.touch("touchEnd"); await p.sleep(1300);
+    const released = await p.evaluate(`document.querySelectorAll(".fg-title .w.on").length`);
+    check("fog", "a finger on a word turns it into an emoji; it turns back after", held.includes("成员") && released === 0, { held, released });
+    const after = await p.evaluate("ZFOG.debug()");
+    const vibrations = await p.evaluate("window.__vibrations.length");
+    check("fog", "the first touch starts the sound and vibrates", after.sound === true && vibrations > 0, { sound: after.sound, vibrations });
+    await p.touch("touchStart", 60, 200);
+    for (let i = 1; i <= 16; i++) { await p.touch("touchMove", 60 + i * 17, 200 + Math.sin(i / 2.5) * 70); await p.sleep(16); }
+    await p.touch("touchEnd"); await p.sleep(100);
+    const wiped = (await p.evaluate("ZFOG.debug()")).wiped;
+    check("fog", "a finger wipes the glass", wiped > 150, { wiped });
+    await p.send("DeviceOrientation.setDeviceOrientationOverride", { alpha: 0, beta: 30, gamma: 0 }); await p.sleep(300);
+    await p.send("DeviceOrientation.setDeviceOrientationOverride", { alpha: 0, beta: 30, gamma: 22 }); await p.sleep(1200);
+    const tilt = (await p.evaluate("ZFOG.debug()")).tilt;
+    check("fog", "tilting the phone moves the scene", tilt.gyro === true && tilt.x > 0.3, { tilt });
+    const foreign = p.requests.filter(u => !u.startsWith(origin) && !u.startsWith("data:"));
+    check("fog", "every request is to this origin", foreign.length === 0 && p.requests.length > 0, { foreign });
+    await p.close();
+}
+{
+    const p = await cdpPage(lockedRooms[0][1], { lang: "en-US" });
+    const dom = await p.evaluate(`({ phrases: document.querySelectorAll(".fg-title .ph").length, text: document.querySelector(".fg-title").textContent,
+        font: [...document.fonts].filter(f => f.family.replace(/"/g, "") === "DM Serif Display").map(f => f.status),
+        used: document.fonts.check('400 48px "DM Serif Display"', "Joining"), family: getComputedStyle(document.querySelector(".fg-title")).fontFamily.split(",")[0] })`);
+    check("fog", "en title by phrase (2)", dom.phrases === 2 && dom.text === "Joining this group needs an invitation", dom);
+    const fontRequests = p.requests.filter(u => /\.woff2$/.test(u));
+    check("fog", "title font DM Serif Display loaded from this origin", dom.font.includes("loaded") && dom.used && /DM Serif Display/.test(dom.family)
+        && fontRequests.length === 1 && fontRequests[0] === `${origin}/share/fonts/dm-serif-display-400.woff2`, { ...dom, fontRequests });
+    await p.close();
+}
+{
+    const p = await cdpPage(lockedRooms[0][1], { reduced: true });
+    const state = await p.evaluate(`({ still: ZFOG.debug().still, reduced: ZFOG.debug().reduced, endless: document.getAnimations().filter(a => a.effect && a.effect.getTiming().iterations === Infinity).length,
+        shown: getComputedStyle(document.querySelector(".fg-title .ph-in")).opacity })`);
+    check("fog", "reduced motion: a still scene, no endless animation, text in place", state.still === true && state.reduced === true && state.endless === 0 && state.shown === "1", state);
+    await p.close();
+}
+
 // 4. Share data against a fake homeserver (round 9).
 const TOKEN = "fake-readonly-token-7c1e";
 const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000" + "1f15c4890000000d49444154789c6360f8cfc0f01f0005fe02fea7d1b5d70000000049454e44ae426082", "hex");

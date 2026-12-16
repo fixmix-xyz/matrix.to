@@ -433,7 +433,7 @@ lane = {
   - 按平台显示下载入口，商店 ID 见 Q9。
   - 一句提示：“如果 App 没反应，请更新到最新版本”。老版本 App 虽然注册了 scheme，却不会处理这类链接。
   - Smart App Banner（`apple-itunes-app` 加 `app-argument`），需要 B3 提供 App ID。
-- **响应头：** CSP 设为 `script-src 'self'`，`connect-src 'none'`，`frame-ancestors 'none'`；加 HSTS 和 `Referrer-Policy: no-referrer`。第九轮的分享页用同一套响应头，没有放宽。
+- **响应头：** CSP 设为 `script-src 'self'`，`connect-src 'none'`，`frame-ancestors 'none'`；加 HSTS 和 `Referrer-Policy: no-referrer`。第九轮的分享页用同一套响应头，没有放宽；item 348 起 `font-src` 从 `'none'` 改为 `'self'`（只为本源的标题字体，负责人批准），其余不变。
 - **待在真机上确认（U4、U5）：** 同一个域名内的跳转和 `location.replace` 不会触发 UL；微信等内置浏览器会拦截 scheme。如果确认属实，要加“在浏览器中打开”的引导。
 
 ---
@@ -772,3 +772,10 @@ lane = {
 - 声音默认打开，第一次触摸、点击或按键时解锁并补播开场音效；减少动效和不支持时的降级沿用原型。
 - 证明：`npm run check` 的第 4 部分用假 homeserver 覆盖上面每一种失败情况（字节和响应头一致、计时差、不问别的服务器、不转交 via、转义、token 不外泄、头像代理拒绝篡改），见 `artifacts/landing/<ts>/summary.json`。真实 dev homeserver 只实测到“不带 token 的 room_summary 可用”（404 和 400 两种答复），**还没有拿到一个公开群的 200 答复核对字段名**（`encryption` 和 `im.nheko.summary.encryption` 都读）。
 - 上线顺序：先 to-dev 验收，正式环境 to.zymi.app 等负责人批准，并且要正式环境自己的只读账号 token。
+- **私密群页改为「① 雾面玻璃」（负责人 12-16，item 348）：** G3 的那一页（私密、不存在、别的服务器的房间，以及静态模式下的所有房间）不再用 G 的门，改用原型方向 ① 雾面玻璃：磨砂玻璃后面是一段热闹但看不清的群聊，手指擦过的地方短暂变清楚，约 2 秒后重新起雾。玻璃后的群聊是虚构的，只有彩色气泡、灰色文字条、贴纸和 Zymi 表情，没有任何文字，对每个房间都一样。
+  - 标题按词组出场（中文 3 组、英文 2 组，不逐字母）；手指按住、划过（桌面是鼠标悬停）某个词，这个词会翻成 Zymi 的 3D 表情（zymi.app 首页的做法，按词）。表情图取自 zymi.app，放在本源 `/share/emoji/`。
+  - 声音默认开（同 G：第一次手势解锁）；第一次手势之后才震动；陀螺仪视差；减少动效时是一帧静止画面、没有循环动画，擦玻璃仍可用。
+  - 两个按钮：“在 Zymi 中打开”，和“下载 Zymi”（本发布线配了商店链接就去商店，否则去 `https://zymi.app/`；这是跳转，不是请求）。
+  - 标题字体用 zymi.app 的 DM Serif Display（SIL OFL）：只放 Regular 400，子集化到基本拉丁字符，woff2 约 15 KB，放在本源 `/share/fonts/`，许可文件 `OFL.txt` 同目录。它没有中文字形，中文标题仍用系统宋体；加载失败时回退系统衬线。
+  - **CSP 唯一的改动（负责人 12-16 批准）：** 正式页的 `font-src 'none'` 改为 `font-src 'self'`，只允许本源字体；其余各项不变，预览页的 CSP 也不变。
+  - 证明：`npm run check` 第 5 部分（headless Chrome，经 DevTools 协议）：私密、不存在、别的服务器三种房间的页面结构相同；标题按词组；手指让词翻成表情、松开翻回；声音默认开、第一次触摸后出声并震动；手指擦玻璃有效；倾斜有效；只请求本源；减少动效下静止。
