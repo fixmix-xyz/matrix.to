@@ -121,5 +121,11 @@
         "x-content-type-options": "nosniff"
       }
     }
+  },
+  "sha256": {
+    "/miniapp/shortcut/": "46bbb9729e17e96e3f5831c72fd47e28a7ef8aedae2c21e3d86ef02549d43561",
+    "/miniapp/shortcut/page.css": "4e61cf4517d69f53e2527be94a00cc0a3180f500fb71a0ef7876296d58f0dc74",
+    "/miniapp/shortcut/apple-touch-icon.png": "2ec6ad3dd8a8ad2774570490b85febd83b447f0dc5af2f9708df3c74b92bd22f",
+    "/miniapp/shortcut/page.js": "af3e42a76844e19977e0edf0a7df6939c2747fbd919278b85317385fa16f4e90"
   }
 }

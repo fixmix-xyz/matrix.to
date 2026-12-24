@@ -4,7 +4,7 @@
   // Which app builds a host may open, and which folders its icons may come from.
   // An icon entry is a whole URL up to the last slash. The S3 host is shared by every AWS customer,
   // so the bucket in the path matters as much as the host. A new entry also belongs in the
-  // Content-Security-Policy, in index.html and in serve.mjs.
+  // Content-Security-Policy, in index.html and in the lane's `shortcut.img_src` (config/lanes/<lane>.json).
   const DEV_ICONS = "https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/";
   const LOCAL = { schemes: ["zymi-dev", "zymi-debug", "zymi"], icons: [DEV_ICONS] };
   const HOSTS = {
