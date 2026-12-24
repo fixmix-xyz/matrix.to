@@ -790,6 +790,7 @@ lane = {
 | S1 | §6.1、§6.5 | `/contact/shortcut/` 只在配置里 `contact_shortcut` 为 true 的发布线上提供（现在只有 dev），文件来自 `contact/`。它不是链接 kind：不进 AASA（§6.1 的十个路径不变，App 不会代替 Safari 打开它），不经 `linkParse`。`/contact/shortcut` 308 到带斜杠的地址，其他文件回 `Not found`，`no-cache`，`X-Robots-Tag: noindex` |
 | S2 | §6.5 | **只这个路径的 CSP：** 和正式页相同（`script-src 'self'`、`style-src 'self'`、`connect-src 'none'`、`frame-ancestors 'none'`），只是 `img-src` 是 `'self' data:`，`font-src 'none'`。正式页、分享页、预览页的 CSP 不变 |
 | S3 | §8.3 | **链接里有什么：** 一切都在片段里，服务端只看到路径：`#chat=<令牌>&name=…&scheme=…&lang=…[&pic=data:image/jpeg;base64,…]`。令牌是 22 个字符的随机数，只在做出它的那台手机上对应一个聊天，不是 Matrix ID；页面只接受本主机的 scheme（to-dev 是 `zymi-dev`，to 是 `zymi`），图片只收 JPEG、最长 1800 个字符，远程地址、SVG、PNG 一律丢掉，聊天照样能开 |
+| S5 | §8.3 | **地址栏里的图片（12-24）：** 在浏览器标签页里，页面把地址整理成同样的格式，图片留在最后，所以把地址从 Chrome 复制到 Safari 头像还在；它和 Zymi 打开的地址相同，浏览历史和 iCloud 标签页本来就记着它（App 的弹窗已经说了历史里有名字、图片和代码）。从主屏幕启动时地址里不留图片。添加到主屏幕时 iOS 记下当时的地址（最长约 1950 个字符）。按钮和图标用黑白主题色，深色模式反过来 |
 | S4 | — | `kinds.json`（`{"kinds":["chat"]}`）是 App 的开关：它答 200 且列出 `chat`，App 才显示联系人的「添加到主屏幕」 |
 
 证明：`npm run check` 第 6 部分：`/miniapp/…` 只得到落地页的 404；`/contact/shortcut/` 的状态码、类型和响应头；它不在 AASA 里；页面里没有小程序的东西；联系人链接在两个主机上的接受和拒绝，图片的取舍；新 CSP 下 headless Chrome 画出片段里的 JPEG。正式环境 to.zymi.app 目前连不上，本仓库也只有 dev 的配置。

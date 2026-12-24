@@ -4,7 +4,8 @@
   --text: #1c1c1e;
   --secondary: #636368;
   --line: rgba(60, 60, 67, 0.16);
-  --accent: #0066cc;
+  /* Zymi's theme: black and white, as the app's buttons (ZymiDesignTokens Foreground.base / inverse). */
+  --accent: #000000;
   --on-accent: #ffffff;
   --step: rgba(118, 118, 128, 0.12);
 }
@@ -16,6 +17,8 @@
     --secondary: #98989f;
     --line: rgba(84, 84, 88, 0.6);
     --step: rgba(118, 118, 128, 0.24);
+    --accent: #ffffff;
+    --on-accent: #000000;
   }
 }
 
