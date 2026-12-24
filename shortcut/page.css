@@ -1,0 +1,81 @@
+:root {
+  --bg: #f2f2f7;
+  --card: #ffffff;
+  --text: #1c1c1e;
+  --secondary: #636368;
+  --line: rgba(60, 60, 67, 0.16);
+  --accent: #0066cc;
+  --on-accent: #ffffff;
+  --step: rgba(118, 118, 128, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --card: #1c1c1e;
+    --text: #f5f5f7;
+    --secondary: #98989f;
+    --line: rgba(84, 84, 88, 0.6);
+    --step: rgba(118, 118, 128, 0.24);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+/* The system body size, so every rem below follows the reader's Dynamic Type setting. */
+html { font: -apple-system-body; height: 100%; -webkit-text-size-adjust: 100%; }
+body {
+  min-height: 100%;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "PingFang TC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(48px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+           max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+main { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; }
+
+.icon {
+  width: 104px; height: 104px; border-radius: 24px;
+  background: var(--step); object-fit: cover;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16), 0 0 0 0.5px var(--line);
+}
+h1 { margin-top: 18px; font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; text-align: center; overflow-wrap: anywhere; }
+.subtitle { margin-top: 4px; font-size: 0.88rem; color: var(--secondary); text-align: center; }
+
+.card {
+  width: 100%; margin-top: 28px; background: var(--card); border-radius: 20px;
+  padding: 6px 18px; box-shadow: 0 0 0 0.5px var(--line);
+}
+.card h2 { font-size: 0.8rem; font-weight: 600; color: var(--secondary); padding: 14px 0 4px; }
+ol { list-style: none; }
+li { display: flex; align-items: center; gap: 14px; padding: 13px 0; font-size: 0.95rem; line-height: 1.35; }
+li + li { border-top: 0.5px solid var(--line); }
+.num {
+  flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--step);
+  display: grid; place-items: center; font-size: 0.82rem; font-weight: 600;
+}
+.glyph { flex: none; width: 1.6rem; height: 1.6rem; color: var(--accent); margin-left: auto; }
+
+.note { margin-top: 16px; font-size: 0.8rem; line-height: 1.45; color: var(--secondary); text-align: center; max-width: 340px; }
+.note:empty { margin-top: 0; }
+#error { font-size: 0.95rem; color: var(--text); }
+
+.open {
+  margin-top: 28px; min-width: 200px; min-height: 50px; padding: 10px 28px; border: 0; border-radius: 25px;
+  background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+}
+.open:active { opacity: 0.7; }
+
+.spinner {
+  margin-top: 26px; width: 22px; height: 22px; border-radius: 50%;
+  border: 2.5px solid var(--step); border-top-color: var(--secondary);
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

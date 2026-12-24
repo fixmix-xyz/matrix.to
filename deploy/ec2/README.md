@@ -43,7 +43,7 @@ of the host (checked below).
 | `/srv/zymi/deployments/links-dev-<yyyymmdd>-<short sha>/` | `source.tar.gz` (the archive as sent) and `source/` (unpacked: the image's sources at the deployed commit), `release.json` (the commit and image deployed), `rollback.txt` (the previous `LINKS_IMAGE`). The first release's directory also has `aws-resources.json`. |
 
 The host has no GitHub key. The source goes over as a `git archive` of only what the image needs (`package.json`,
-`config`, `landing`, `preview`, `scripts/build.js`, `scripts/serve.js`, `Dockerfile`, `.dockerignore`, `deploy`).
+`config`, `landing`, `preview`, `shortcut`, `scripts/build.js`, `scripts/serve.js`, `Dockerfile`, `.dockerignore`, `deploy`).
 At `4bfe4b7` that is 778 KB gzipped, 1.05 MB as base64: `preview/g` is 440 KB of it and `landing/share` 307 KB (both
 carry the G sounds as MP3 and a PNG, which do not compress). Until round 9 it was 25 KB and went inline in one SSM
 command; now it is too much for one: send the base64 in chunks of at most 60 KB (18 at `4bfe4b7`), each its own
@@ -73,6 +73,21 @@ the share page's chosen design, item 348). It is a static prototype with fake da
 It has its own CSP (inline script and style allowed, still `connect-src 'none'`) and `X-Robots-Tag: noindex`;
 every other path keeps the page's headers and status codes. A lane without `previews` serves none.
 
+## Home Screen shortcut page (item 459)
+
+`/miniapp/shortcut/` serves `shortcut/` for a lane whose config has `shortcut` (dev). It is the page zymi-ios opens
+in Safari to put a mini app (`ZymiMiniAppHomeShortcut`) or a contact (`ZymiContactHomeShortcut`) on the Home Screen;
+everything it shows rides in the URL's fragment, so the server sees only the path. Until item 459 another service
+answered this path, through a listener rule of its own ahead of rule 35 (not described here: it was never part of
+this repository). The answers here are that service's, recorded in `fixtures/shortcut/live/answers.json` and
+checked by `npm run check`: the same status codes, `noindex`, `no-cache`, `/miniapp/shortcut` → 308 to the slash
+form, and `Not found` for any other file. Two things differ on purpose: the CSP's `img-src` adds `data:` (a
+contact's picture is carried in the fragment, never fetched), and `kinds.json` (`{"kinds":["minigame","chat"]}`)
+is new, so the app shows "Add to Home Screen" for a contact only once this page is the one answering.
+
+Once this image runs, the other rule has to go (or point at `zymi-dev-links`); until then it keeps answering the
+path with the old page.
+
 ## Deploy
 
 Over SSM (`aws ssm send-command --document-name AWS-RunShellScript`, each script as one `commands` string), with
@@ -82,7 +97,7 @@ Over SSM (`aws ssm send-command --document-name AWS-RunShellScript`, each script
 D=/srv/zymi/deployments/links-dev-$(date -u +%Y%m%d)-${SHA:0:7}
 # chunk 1 only: test ! -e "$D" && install -d "$D"
 cat >> "$D/source.tar.gz.b64" <<'B64'
-<the next 60 KB of: git archive --format=tar.gz $SHA package.json config landing preview scripts/build.js scripts/serve.js Dockerfile .dockerignore deploy | base64>
+<the next 60 KB of: git archive --format=tar.gz $SHA package.json config landing preview shortcut scripts/build.js scripts/serve.js Dockerfile .dockerignore deploy | base64>
 B64
 ```
 
@@ -138,6 +153,9 @@ From anywhere:
   (`cmp`), each `{"state":"locked"}`.
 - `curl -sI https://to-dev.zymi.app/preview/g/` → 200 with the preview CSP and `x-robots-tag: noindex`;
   `/preview/g` → 308 to `/preview/g/`.
+- Item 459: `curl -s https://to-dev.zymi.app/miniapp/shortcut/kinds.json` → `{"kinds":["minigame","chat"]}`, and
+  `curl -sI https://to-dev.zymi.app/miniapp/shortcut/` → 200 with `img-src 'self' data: https://s3…/appIcon/` and
+  `x-robots-tag: noindex`. A 404 for `kinds.json` means the old rule still sends the path elsewhere.
 - `aws elbv2 describe-target-health` on `zymi-dev-links` → `healthy`; `https://dev.zymi.app/ready` and
   `https://matrix-dev.zymi.app/_matrix/client/versions` still answer 200.
 
