@@ -434,6 +434,7 @@ lane = {
   - 一句提示：“如果 App 没反应，请更新到最新版本”。老版本 App 虽然注册了 scheme，却不会处理这类链接。
   - Smart App Banner（`apple-itunes-app` 加 `app-argument`），需要 B3 提供 App ID。
 - **响应头：** CSP 设为 `script-src 'self'`，`connect-src 'none'`，`frame-ancestors 'none'`；加 HSTS 和 `Referrer-Policy: no-referrer`。第九轮的分享页用同一套响应头，没有放宽；item 348 起 `font-src` 从 `'none'` 改为 `'self'`（只为本源的标题字体，负责人批准），其余不变。
+- **主屏幕快捷方式页（第十轮，item 459）：** `/miniapp/shortcut/` 不是链接 kind，不进 AASA，也不经解析器；它有自己的一套响应头，见第十轮。
 - **待在真机上确认（U4、U5）：** 同一个域名内的跳转和 `location.replace` 不会触发 UL；微信等内置浏览器会拦截 scheme。如果确认属实，要加“在浏览器中打开”的引导。
 
 ---
@@ -779,3 +780,16 @@ lane = {
   - 标题字体用 zymi.app 的 DM Serif Display（SIL OFL）：只放 Regular 400，子集化到基本拉丁字符，woff2 约 15 KB，放在本源 `/share/fonts/`，许可文件 `OFL.txt` 同目录。它没有中文字形，中文标题仍用系统宋体；加载失败时回退系统衬线。
   - **CSP 唯一的改动（负责人 12-16 批准）：** 正式页的 `font-src 'none'` 改为 `font-src 'self'`，只允许本源字体；其余各项不变，预览页的 CSP 也不变。
   - 证明：`npm run check` 第 5 部分（headless Chrome，经 DevTools 协议）：私密、不存在、别的服务器三种房间的页面结构相同；标题按词组；手指让词翻成表情、松开翻回；声音默认开、第一次触摸后出声并震动；手指擦玻璃有效；倾斜有效；只请求本源；减少动效下静止。
+
+### 第十轮：主屏幕快捷方式页搬进本仓库（负责人 12-24，item 459）
+
+负责人的决定：把小程序和联系人放到主屏幕的那个页面（`/miniapp/shortcut/`，zymi-ios `ZymiMiniAppHomeShortcut` 和 `ZymiContactHomeShortcut`）由我们自己在本仓库改，进 main。这个路径以前由另一个服务、经负载均衡器上另一条规则回答，源码不在任何仓库里。
+
+| 编号 | 改了哪一节 | 内容 |
+|---|---|---|
+| S1 | §6.1、§6.5 | `/miniapp/shortcut/` 只在配置里有 `shortcut` 的发布线上提供（现在只有 dev），文件来自 `shortcut/`。它不是链接 kind：不进 AASA（§6.1 的十个路径不变），不经 `linkParse`，`/miniapp/` 下的其他路径仍是落地页的 404。答复和原服务一致：`/miniapp/shortcut` 308 到带斜杠的地址，其他文件回 `Not found`，`no-cache`，`X-Robots-Tag: noindex` |
+| S2 | §6.5 | **只这个路径的 CSP：** `img-src` 是 `'self'`、`data:` 和配置里的 `shortcut.img_src`（原服务的小程序图标前缀，dev 资源桶的 `assets/appIcon/`），`font-src 'none'`，其余与正式页相同（`script-src 'self'`、`style-src 'self'`、`connect-src 'none'`、`frame-ancestors 'none'`）。与原服务相比只多了 `data:`：联系人的头像是放在链接片段里的一张小 JPEG，页面不请求它。正式页、分享页、预览页的 CSP 不变 |
+| S3 | §8.3 | **链接里有什么：** 一切都在片段里，服务端只看到路径。联系人链接是 `#chat=<令牌>&name=…&scheme=…&lang=…[&pic=data:image/jpeg;base64,…]`：令牌是 22 个字符的随机数，只在这台手机上对应一个聊天，不是 Matrix ID；页面只接受本主机的 scheme（to-dev 是 `zymi-dev`，to 是 `zymi`），图片只收 JPEG、最长 1800 个字符，远程地址、SVG、PNG 一律丢掉，聊天照样能开 |
+| S4 | — | `kinds.json`（`{"kinds":["minigame","chat"]}`）是新的：App 看到 `chat` 才显示联系人的「添加到主屏幕」。路径回到旧服务时它是 404，入口自动隐藏 |
+
+证明：`npm run check` 第 6 部分。路径下每个答复的状态码和响应头，和原服务 2026-12-24 录下的答复（`fixtures/shortcut/live/answers.json`）逐项比对，只有 CSP 多出的 `data:` 和新增的 `kinds.json` 不同；小程序链接在原服务的 `page.js`（`fixtures/shortcut/live/page.js`）和新页面上结果完全相同；联系人链接在两个主机上的接受和拒绝；新 CSP 下在 headless Chrome 里画出片段里的 JPEG。正式环境 to.zymi.app 目前连不上，本仓库也只有 dev 的配置，正式线只由页面自己的逻辑覆盖。上线（新镜像，再去掉另一条规则）见 `deploy/ec2/README.md`。
