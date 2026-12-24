@@ -27,11 +27,6 @@ limitations under the License.
 // - `/preview/<name>/`: a design preview the lane's config lists under `previews` (dev only; built from
 //   preview/<name>/), with its own CSP (the prototypes use inline script and style) and noindex. `/preview/<name>`
 //   redirects to the slash form so the preview's relative asset paths resolve. No other path is affected.
-// - `/miniapp/shortcut/`: the Home Screen shortcut page (a mini app's, zymi-ios ZymiMiniAppHomeShortcut, and a
-//   contact's, ZymiContactHomeShortcut), built from shortcut/ when the lane's config has `shortcut`. It answers as
-//   the page did before it moved here (item 459): its own CSP (img-src the lane's icon prefixes plus data:, for a
-//   contact's picture carried in the fragment), noindex, 404 "Not found" for any other file under it, and
-//   `/miniapp/shortcut` redirects to the slash form. No other path is affected.
 // - a room or user link, when the host passes a `share` (landing/share-server.js, round 9): the same page with what
 //   a visitor may see in a JSON data block; `/_a/<signed>`: a public room's avatar. The browser still requests
 //   nothing but this origin.
@@ -59,22 +54,6 @@ export const PREVIEW_HEADERS = {
     "X-Robots-Tag": "noindex",
 };
 
-const NOT_FOUND = { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n" };
-
-/**
- * The shortcut page's headers: the page's, with `img-src` widened to the lane's icon prefixes and `data:` (a
- * contact's picture rides in the fragment, never fetched) and `font-src 'none'` (it uses the system font), noindex.
- */
-export function shortcutHeaders(config) {
-    const img = ["'self'", "data:", ...(config.shortcut?.img_src ?? [])].join(" ");
-    return {
-        ...SECURITY_HEADERS,
-        "Content-Security-Policy": `default-src 'none'; script-src 'self'; style-src 'self'; img-src ${img}; connect-src 'none'; `
-            + "font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-        "X-Robots-Tag": "noindex",
-    };
-}
-
 /**
  * Decides the response for a raw path. `site` is `{config, files}`: the lane's config (`config/lanes/<lane>.json`)
  * and the built files, `Map(path → {type, body})`, with the page at `/index.html`.
@@ -93,17 +72,14 @@ export function route(rawPath, site) {
         const file = site.files.get(preview[2] === "/" ? `${path}index.html` : path);
         return file ? { status: 200, ...file, preview: true } : { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n", preview: true };
     }
-    if (site.config.shortcut && (path === "/miniapp/shortcut" || path.startsWith("/miniapp/shortcut/"))) {
-        if (path === "/miniapp/shortcut") return { status: 308, location: `${path}/`, type: "text/plain; charset=utf-8", body: "", shortcut: true };
-        const file = site.files.get(path === "/miniapp/shortcut/" ? "/miniapp/shortcut/index.html" : path);
-        return file ? { status: 200, ...file, shortcut: true } : { ...NOT_FOUND, shortcut: true };
-    }
     const file = path !== "/" && site.files.get(path);
     if (file) return { status: 200, ...file };
     const links = site.config.links;
     const verdict = linkParse(`https://${links.hosts[0]}${path}`, links);
     return { status: verdict.reject ? 404 : 200, ...page };
 }
+
+const NOT_FOUND = { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n" };
 
 /**
  * `route`, plus the share data (round 9): with a `share` (`{lookup(link), avatar(path)}`), a room or user link's
@@ -132,7 +108,7 @@ export async function handleRequest(request, site, share = null, inject = null) 
     }
     const url = new URL(request.url);
     const result = await respond(url.pathname, url.search, site, share, inject);
-    const headers = { "Content-Type": result.type, "Cache-Control": result.cache ?? "no-cache", ...(result.shortcut ? shortcutHeaders(site.config) : result.preview ? PREVIEW_HEADERS : SECURITY_HEADERS) };
+    const headers = { "Content-Type": result.type, "Cache-Control": result.cache ?? "no-cache", ...(result.preview ? PREVIEW_HEADERS : SECURITY_HEADERS) };
     if (result.location) headers.Location = result.location;
     return new Response(request.method === "HEAD" ? null : result.body, { status: result.status, headers });
 }

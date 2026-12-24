@@ -26,10 +26,6 @@ export async function loadLane(lane) {
     for (const id of config.apple?.app_ids ?? []) {
         if (!/^[A-Z0-9]{10}\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(id)) throw new Error(`apple.app_ids: ${id} is not <TEAM>.<bundle id>`);
     }
-    for (const prefix of config.shortcut?.img_src ?? []) {
-        // A whole https URL up to its last slash: a CSP source, so no spaces, quotes or semicolons.
-        if (!/^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9._~-]+)*\/$/.test(prefix)) throw new Error(`shortcut.img_src: ${prefix} is not an https URL ending in /`);
-    }
     for (const [platform, url] of Object.entries(config.stores ?? {})) {
         if (url && !url.startsWith("https://")) throw new Error(`stores.${platform} must be an https URL or empty`);
     }
@@ -87,13 +83,7 @@ export async function build(lane, outDir) {
         await fs.cp(path.join(root, "preview", name), path.join(outDir, "preview", name), { recursive: true });
         previews.push(`preview/${name}/`);
     }
-    // The Home Screen shortcut page (item 459), at /miniapp/shortcut/, when the lane's config has `shortcut`.
-    const shortcut = [];
-    if (config.shortcut) {
-        await fs.cp(path.join(root, "shortcut"), path.join(outDir, "miniapp/shortcut"), { recursive: true });
-        shortcut.push("miniapp/shortcut/");
-    }
-    return { config, files: [...PAGE_FILES, ...SHARE_FILES.map(f => `share/${f}`), ...shareDirFiles, "config.js", ".well-known/apple-app-site-association", ".well-known/assetlinks.json", ...previews, ...shortcut] };
+    return { config, files: [...PAGE_FILES, ...SHARE_FILES.map(f => `share/${f}`), ...shareDirFiles, "config.js", ".well-known/apple-app-site-association", ".well-known/assetlinks.json", ...previews] };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
