@@ -182,9 +182,18 @@ for (const [rawPath, want] of Object.entries(live.answers)) {
     check("shortcut-http", rawPath, got.status === want.status && JSON.stringify(Object.entries(headers).sort()) === JSON.stringify(Object.entries(expected).sort()),
         { status: got.status, expected: want.status, headers, want: expected });
 }
+// The unchanged files are the live service's bytes, and the fixtures its page as recorded (sha256 in answers.json).
+const { createHash } = await import("node:crypto");
+const sha = body => createHash("sha256").update(body).digest("hex");
 for (const file of ["page.css", "apple-touch-icon.png"]) {
-    const [mine, source] = [await fs.readFile(path.join(root, "build", lane, "miniapp/shortcut", file)), await fs.readFile(path.join(root, "shortcut", file))];
-    check("shortcut-http", `${file} served as committed`, Buffer.compare(mine, source) === 0, {});
+    const served = await new Promise((resolve, reject) => http.get(`${origin}/miniapp/shortcut/${file}`, res => {
+        const chunks = []; res.on("data", c => chunks.push(c)); res.on("end", () => resolve(Buffer.concat(chunks)));
+    }).on("error", reject));
+    check("shortcut-http", `${file} is the live bytes`, sha(served) === live.sha256[`/miniapp/shortcut/${file}`], { sha: sha(served) });
+}
+for (const [fixture, livePath] of [["index.html", "/miniapp/shortcut/"], ["page.js", "/miniapp/shortcut/page.js"]]) {
+    const body = await fs.readFile(path.join(root, "fixtures/shortcut/live", fixture));
+    check("shortcut-http", `fixture ${fixture} is the live page`, sha(body) === live.sha256[livePath], { sha: sha(body) });
 }
 const shortcutCsp = (await get("/miniapp/shortcut/")).headers["content-security-policy"];
 check("shortcut-http", "only images gain data:", shortcutCsp.split("; ").filter(d => d.includes("data:")).join() === shortcutCsp.split("; ").find(d => d.startsWith("img-src"))
@@ -309,6 +318,23 @@ check("page", "design G rendered under the unchanged CSP", /<h1 class="b-title[^
 check("page", "the locked room in frosted glass under the unchanged CSP", /<h1 class="fg-title"[^>]*><span class="ph"/.test(await fs.readFile(path.join(out, "room-zh-mac.html"), "utf8")), {});
 const evil = await chromeRun([`--user-agent=${UA.iphone}`, "--dump-dom"], `${origin}/#//evil.example/`);
 check("page", "legacy-protocol-relative-rejected", /data-status="malformed"/.test(evil), {});
+// The shortcut page in Chrome, under the header CSP above: a contact link's JPEG from the fragment is the picture,
+// and a refused (PNG) one leaves the Zymi icon. A CSP without data: turns the first into the Zymi icon (onerror).
+{
+    const jpeg = (await fs.readFile(path.join(root, "fixtures/shortcut/contact-24px.jpg"))).toString("base64");
+    const hash = `chat=AbCdEfGhIjKlMnOpQrSt_-&name=Anna&scheme=zymi-dev&lang=en&pic=`;
+    for (const [name, pic, wantData] of [["shortcut-chat-jpeg", `data:image/jpeg;base64,${jpeg}`, true], ["shortcut-chat-png", `data:image/png;base64,${jpeg}`, false]]) {
+        // 127.0.0.1 is one of the page's own hosts (a laptop's); *.zymi.app over http is HSTS-preloaded (.app).
+        const url = `${origin}/miniapp/shortcut/#${hash}${pic}`;
+        const extra = [`--user-agent=${UA.iphone}`];
+        const dom = await chromeRun([...extra, "--dump-dom"], url);
+        await fs.writeFile(path.join(out, `${name}.html`), dom);
+        await chromeRun([...extra, "--window-size=500,860", `--screenshot=${path.join(out, `${name}.png`)}`], url);
+        const src = /<img[^>]*id="icon"[^>]*src="([^"]*)"/.exec(dom)?.[1] ?? /<img[^>]*src="([^"]*)"[^>]*id="icon"/.exec(dom)?.[1] ?? "";
+        check("shortcut-chrome", name, wantData ? src.startsWith("data:image/jpeg;base64,") : !src.startsWith("data:"), { src: src.slice(0, 40) });
+    }
+}
+
 // 5. The locked page, direction ① "frosted glass". This server has no homeserver, so every room is locked.
 // The CSP changed in one place only (item 348, owner-approved): font-src 'self', for the title font.
 {
