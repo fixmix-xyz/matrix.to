@@ -83,7 +83,13 @@ export async function build(lane, outDir) {
         await fs.cp(path.join(root, "preview", name), path.join(outDir, "preview", name), { recursive: true });
         previews.push(`preview/${name}/`);
     }
-    return { config, files: [...PAGE_FILES, ...SHARE_FILES.map(f => `share/${f}`), ...shareDirFiles, "config.js", ".well-known/apple-app-site-association", ".well-known/assetlinks.json", ...previews] };
+    // A contact's Home Screen shortcut page (item 459), at /contact/shortcut/, when the lane's config turns it on.
+    const contact = [];
+    if (config.contact_shortcut === true) {
+        await fs.cp(path.join(root, "contact"), path.join(outDir, "contact/shortcut"), { recursive: true });
+        contact.push("contact/shortcut/");
+    }
+    return { config, files: [...PAGE_FILES, ...SHARE_FILES.map(f => `share/${f}`), ...shareDirFiles, "config.js", ".well-known/apple-app-site-association", ".well-known/assetlinks.json", ...previews, ...contact] };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
