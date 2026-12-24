@@ -1,0 +1,125 @@
+{
+  "recorded": "2026-12-24T09:53:00.626Z",
+  "host": "to-dev.zymi.app",
+  "answers": {
+    "/miniapp/shortcut/": {
+      "status": 200,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/; connect-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "text/html; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex"
+      }
+    },
+    "/miniapp/shortcut/page.js": {
+      "status": 200,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/; connect-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "text/javascript; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex"
+      }
+    },
+    "/miniapp/shortcut/page.css": {
+      "status": 200,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/; connect-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "text/css; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex"
+      }
+    },
+    "/miniapp/shortcut/apple-touch-icon.png": {
+      "status": 200,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/; connect-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "image/png",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex"
+      }
+    },
+    "/miniapp/shortcut/kinds.json": {
+      "status": 404,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/; connect-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "text/plain; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex"
+      }
+    },
+    "/miniapp/shortcut/nope.txt": {
+      "status": 404,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/; connect-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "text/plain; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex"
+      }
+    },
+    "/miniapp/shortcut": {
+      "status": 308,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/; connect-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "text/plain; charset=utf-8",
+        "location": "/miniapp/shortcut/",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex"
+      }
+    },
+    "/miniapp/shortcut/?x=1": {
+      "status": 200,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/; connect-src 'none'; font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "text/html; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex"
+      }
+    },
+    "/miniapp/": {
+      "status": 404,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "text/html; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff"
+      }
+    },
+    "/": {
+      "status": 200,
+      "headers": {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "content-type": "text/html; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff"
+      }
+    }
+  }
+}
