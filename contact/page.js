@@ -172,11 +172,19 @@
     return;
   }
 
-  // The Home Screen keeps this address, so it holds only what a launch needs, not the picture.
+  // Started from the Home Screen, or in a browser tab (where only the guide shows).
+  const standalone = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+  const iconKey = "zymi-contact-icon:" + chat;
+  const given = at < 0 ? "" : hash.slice(at + mark.length);
+  const icon = allowedPicture(given) || allowedPicture(remembered(iconKey));
+
+  // The address in a browser tab keeps the picture last, so a copied address (Chrome to Safari) still has it; it is
+  // the same address Zymi opened. The Home Screen keeps what it had when added; a launch needs no picture, so there
+  // the address holds only the rest.
   const kept = Object.entries({ chat, name, scheme, lang: language })
     .filter(([, value]) => value)
     .map(([key, value]) => key + "=" + encodeURIComponent(value));
-  history.replaceState(null, "", location.pathname + "#" + kept.join("&"));
+  history.replaceState(null, "", location.pathname + "#" + kept.join("&") + (icon && !standalone ? mark + icon : ""));
 
   if (name) {
     $("name").textContent = name;
@@ -184,11 +192,8 @@
     document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute("content", name);
   }
 
-  // Safari takes the Home Screen icon from the page when the user adds it, and iOS keeps it from then
-  // on. The address above no longer has it, so a reload before that reads it from this tab's storage.
-  const iconKey = "zymi-contact-icon:" + chat;
-  const given = at < 0 ? "" : hash.slice(at + mark.length);
-  const icon = allowedPicture(given) || allowedPicture(remembered(iconKey));
+  // Safari takes the Home Screen icon from the page when the user adds it, and iOS keeps it from then on. Storage
+  // still holds it for a reload in a browser that loses the fragment.
   if (icon) {
     const zymiIcon = $("touch-icon").getAttribute("href");
     remember(iconKey, icon);
@@ -207,7 +212,7 @@
   $("open").addEventListener("click", openZymi);
   $("open").hidden = false;
 
-  if (navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches) {
+  if (standalone) {
     $("status").textContent = text.opening;
     $("spinner").hidden = false;
     // iOS keeps this page alive after it opens Zymi, and the next tap on the icon only shows it again.

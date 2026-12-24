@@ -227,8 +227,14 @@ for (const [name, hostname, hash, open, picture] of [
 }
 {
     const tab = await runContactPage(`chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=uk&pic=${JPEG}`, "to-dev.zymi.app", false);
-    check("contact-page", "in a Safari tab only the guide, picture out of the address", tab.open === null && tab.kept?.includes(`chat=${CHAT_TOKEN}`)
-        && !tab.kept.includes("pic=") && tab.subtitle === "Чат у Zymi", { kept: tab.kept, subtitle: tab.subtitle });
+    check("contact-page", "in a browser tab only the guide, the picture kept last in the address", tab.open === null && tab.kept?.includes(`chat=${CHAT_TOKEN}`)
+        && tab.kept.endsWith(`&pic=${JPEG}`) && tab.subtitle === "Чат у Zymi", { kept: tab.kept?.slice(0, 80), subtitle: tab.subtitle });
+    const copied = await runContactPage(tab.kept.split("#")[1], "to-dev.zymi.app", false);
+    check("contact-page", "a copied address keeps the picture", copied.icon === JPEG && copied.kept === tab.kept, { icon: copied.icon.slice(0, 40) });
+    const launched = await runContactPage(`chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en&pic=${JPEG}`, "to-dev.zymi.app", true);
+    check("contact-page", "started from the Home Screen, no picture in the address", !launched.kept.includes("pic="), { kept: launched.kept });
+    const bad = await runContactPage(`chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en&pic=data:image/svg+xml;base64,PHN2Zz4=`, "to-dev.zymi.app", false);
+    check("contact-page", "a refused picture is not kept in the address", !bad.kept.includes("pic="), { kept: bad.kept });
 }
 
 // 3. The page in Chrome.
