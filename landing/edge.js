@@ -27,11 +27,12 @@ limitations under the License.
 // - `/preview/<name>/`: a design preview the lane's config lists under `previews` (dev only; built from
 //   preview/<name>/), with its own CSP (the prototypes use inline script and style) and noindex. `/preview/<name>`
 //   redirects to the slash form so the preview's relative asset paths resolve. No other path is affected.
-// - `/miniapp/shortcut/`: the Home Screen shortcut page (a mini app's, zymi-ios ZymiMiniAppHomeShortcut, and a
-//   contact's, ZymiContactHomeShortcut), built from shortcut/ when the lane's config has `shortcut`. It answers as
-//   the page did before it moved here (item 459): its own CSP (img-src the lane's icon prefixes plus data:, for a
-//   contact's picture carried in the fragment), noindex, 404 "Not found" for any other file under it, and
-//   `/miniapp/shortcut` redirects to the slash form. No other path is affected.
+// - `/contact/shortcut/`: a contact's Home Screen shortcut page (zymi-ios ZymiContactHomeShortcut, SPEC-deeplink
+//   round 10), built from contact/ when the lane's config has `contact_shortcut`, with its own narrow CSP (images
+//   also `data:`, for the picture carried in the fragment) and noindex; any other file under it is 404 and
+//   `/contact/shortcut` redirects to the slash form. It is not a link kind: not in the AASA, not parsed.
+//   `/miniapp/…` is not ours (the mini app page is another service's) and is never answered as anything but the
+//   page's 404.
 // - a room or user link, when the host passes a `share` (landing/share-server.js, round 9): the same page with what
 //   a visitor may see in a JSON data block; `/_a/<signed>`: a public room's avatar. The browser still requests
 //   nothing but this origin.
@@ -59,21 +60,13 @@ export const PREVIEW_HEADERS = {
     "X-Robots-Tag": "noindex",
 };
 
-const NOT_FOUND = { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n" };
-
-/**
- * The shortcut page's headers: the page's, with `img-src` widened to the lane's icon prefixes and `data:` (a
- * contact's picture rides in the fragment, never fetched) and `font-src 'none'` (it uses the system font), noindex.
- */
-export function shortcutHeaders(config) {
-    const img = ["'self'", "data:", ...(config.shortcut?.img_src ?? [])].join(" ");
-    return {
-        ...SECURITY_HEADERS,
-        "Content-Security-Policy": `default-src 'none'; script-src 'self'; style-src 'self'; img-src ${img}; connect-src 'none'; `
-            + "font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-        "X-Robots-Tag": "noindex",
-    };
-}
+/** The contact shortcut page's headers: the page's, with images also from `data:` and no fonts, and noindex. */
+export const CONTACT_HEADERS = {
+    ...SECURITY_HEADERS,
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; "
+        + "font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "X-Robots-Tag": "noindex",
+};
 
 /**
  * Decides the response for a raw path. `site` is `{config, files}`: the lane's config (`config/lanes/<lane>.json`)
@@ -93,10 +86,10 @@ export function route(rawPath, site) {
         const file = site.files.get(preview[2] === "/" ? `${path}index.html` : path);
         return file ? { status: 200, ...file, preview: true } : { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n", preview: true };
     }
-    if (site.config.shortcut && (path === "/miniapp/shortcut" || path.startsWith("/miniapp/shortcut/"))) {
-        if (path === "/miniapp/shortcut") return { status: 308, location: `${path}/`, type: "text/plain; charset=utf-8", body: "", shortcut: true };
-        const file = site.files.get(path === "/miniapp/shortcut/" ? "/miniapp/shortcut/index.html" : path);
-        return file ? { status: 200, ...file, shortcut: true } : { ...NOT_FOUND, shortcut: true };
+    if (site.config.contact_shortcut && (path === "/contact/shortcut" || path.startsWith("/contact/shortcut/"))) {
+        if (path === "/contact/shortcut") return { status: 308, location: `${path}/`, type: "text/plain; charset=utf-8", body: "", contact: true };
+        const file = site.files.get(path === "/contact/shortcut/" ? "/contact/shortcut/index.html" : path);
+        return file ? { status: 200, ...file, contact: true } : { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n", contact: true };
     }
     const file = path !== "/" && site.files.get(path);
     if (file) return { status: 200, ...file };
@@ -104,6 +97,8 @@ export function route(rawPath, site) {
     const verdict = linkParse(`https://${links.hosts[0]}${path}`, links);
     return { status: verdict.reject ? 404 : 200, ...page };
 }
+
+const NOT_FOUND = { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n" };
 
 /**
  * `route`, plus the share data (round 9): with a `share` (`{lookup(link), avatar(path)}`), a room or user link's
@@ -132,7 +127,7 @@ export async function handleRequest(request, site, share = null, inject = null) 
     }
     const url = new URL(request.url);
     const result = await respond(url.pathname, url.search, site, share, inject);
-    const headers = { "Content-Type": result.type, "Cache-Control": result.cache ?? "no-cache", ...(result.shortcut ? shortcutHeaders(site.config) : result.preview ? PREVIEW_HEADERS : SECURITY_HEADERS) };
+    const headers = { "Content-Type": result.type, "Cache-Control": result.cache ?? "no-cache", ...(result.contact ? CONTACT_HEADERS : result.preview ? PREVIEW_HEADERS : SECURITY_HEADERS) };
     if (result.location) headers.Location = result.location;
     return new Response(request.method === "HEAD" ? null : result.body, { status: result.status, headers });
 }

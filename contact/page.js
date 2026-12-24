@@ -1,63 +1,55 @@
 (function () {
   "use strict";
 
-  // Which app builds a host may open, and which folders its icons may come from.
-  // An icon entry is a whole URL up to the last slash. The S3 host is shared by every AWS customer,
-  // so the bucket in the path matters as much as the host. A new entry also belongs in the
-  // Content-Security-Policy, in index.html and in the lane's `shortcut.img_src` (config/lanes/<lane>.json).
-  const DEV_ICONS = "https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/";
-  const LOCAL = { schemes: ["zymi-dev", "zymi-debug", "zymi"], icons: [DEV_ICONS] };
+  // A contact's Home Screen shortcut (zymi-ios ZymiContactHomeShortcut; SPEC-deeplink round 10). Zymi opens this
+  // page in Safari with everything in the fragment, which never reaches the server:
+  //   #chat=<token>&name=<name>&scheme=<scheme>&lang=<language>[&pic=data:image/jpeg;base64,…]
+  // The token is 22 random base64url characters that only the phone that made it understands; the picture is a
+  // small JPEG inside the link, never an address to fetch. The icon, once on the Home Screen, opens
+  // <scheme>://chat/open?c=<token>. Nothing here is a mini app's: their page is another service's.
+
+  // Which app build each host may open.
+  const LOCAL = { schemes: ["zymi-dev", "zymi-debug", "zymi"] };
   const HOSTS = {
-    "to-dev.zymi.app": { schemes: ["zymi-dev"], icons: [DEV_ICONS] },
-    "to.zymi.app": { schemes: ["zymi"], icons: [] },
+    "to-dev.zymi.app": { schemes: ["zymi-dev"] },
+    "to.zymi.app": { schemes: ["zymi"] },
     "localhost": LOCAL,
     "127.0.0.1": LOCAL,
   };
 
-  const TEXT = {
+  const GUIDE = {
     "en": {
-      subtitle: "Zymi mini app",
       guideTitle: "Add to Home Screen",
       step1: "Tap Safari's Share button (in the ••• menu on iOS 26 or later)",
       step1Other: "Tap your browser's Share button",
       step2: "Choose Add to Home Screen (tap View More first on iOS 26 or later)",
       step3: "If you see Open as Web App, leave it on. Then tap Add",
-      note: "Tapping the icon on your Home Screen opens it straight in Zymi.",
       noteOther: "Can't find Add to Home Screen? Open this page in Safari.",
       opening: "Opening Zymi…",
       open: "Open Zymi",
-      invalid: "This link isn't valid. Go back to Zymi and add it again.",
     },
     "zh-Hans": {
-      subtitle: "Zymi 小程序",
       guideTitle: "添加到主屏幕",
       step1: "点 Safari 的共享按钮（iOS 26 或更高版本在「•••」菜单里）",
       step1Other: "点浏览器的共享按钮",
       step2: "选择「添加到主屏幕」（iOS 26 或更高版本先点「查看更多」）",
       step3: "如果看到「作为网页 App 打开」，请保持打开，然后点「添加」",
-      note: "添加后，从主屏幕点开这个图标就会直接进入 Zymi 打开它。",
       noteOther: "找不到「添加到主屏幕」？请用 Safari 打开这个页面。",
       opening: "正在打开 Zymi…",
       open: "打开 Zymi",
-      invalid: "这个链接无效，请回到 Zymi 重新添加。",
     },
     "zh-Hant": {
-      subtitle: "Zymi 小程式",
       guideTitle: "加入主畫面",
       step1: "點 Safari 的分享按鈕（iOS 26 或以上版本在「•••」選單裡）",
       step1Other: "點瀏覽器的分享按鈕",
       step2: "選擇「加入主畫面」（iOS 26 或以上版本先點「查看更多」）",
       step3: "如果看到「打開為網頁 App」，請保持開啟，然後點「加入」",
-      note: "加入後，從主畫面點這個圖像就會直接進入 Zymi 打開它。",
       noteOther: "找不到「加入主畫面」？請用 Safari 打開這個頁面。",
       opening: "正在打開 Zymi…",
       open: "打開 Zymi",
-      invalid: "這個連結無效，請回到 Zymi 重新加入。",
     },
   };
 
-  // A contact's shortcut (#chat=…, zymi-ios ZymiContactHomeShortcut): its own lines in every language
-  // Zymi has. Mini apps keep TEXT and pageLanguage exactly as before.
   const CHAT_LANGUAGES = ["en", "ar", "de", "es", "es-419", "fr", "id", "it", "ja", "ko", "pt-BR", "pt-PT",
     "th", "tr", "vi", "zh-Hans", "zh-Hant", "ms", "nl", "pl", "ro", "ru", "sv", "uk"];
   const CHAT_TEXT = {
@@ -86,7 +78,6 @@
     "sv": { subtitle: "Chatt i Zymi", note: "Tryck på symbolen på hemskärmen för att öppna den här chatten i Zymi.", invalid: "Länken är inte giltig. Gå tillbaka till Zymi och lägg till kontakten igen." },
     "uk": { subtitle: "Чат у Zymi", note: "Торкніться значка на екрані «Додому», щоб відкрити цей чат у Zymi.", invalid: "Це посилання недійсне. Поверніться в Zymi і додайте контакт ще раз." },
   };
-  // The guide in the languages TEXT does not have yet; only contact shortcuts use them.
   const MORE_TEXT = {
     "ar": { guideTitle: "إضافة إلى الشاشة الرئيسية", step1: "اضغط على زر المشاركة في Safari (في قائمة ••• على iOS 26 أو أحدث)", step1Other: "اضغط على زر المشاركة في متصفحك", step2: "اختر «إضافة إلى الشاشة الرئيسية» (اضغط «عرض المزيد» أولاً على iOS 26 أو أحدث)", step3: "إذا ظهر «فتح كتطبيق ويب» فاتركه مفعّلاً، ثم اضغط «إضافة»", noteOther: "لا تجد «إضافة إلى الشاشة الرئيسية»؟ افتح هذه الصفحة في Safari.", opening: "جارٍ فتح Zymi…", open: "فتح Zymi" },
     "de": { guideTitle: "Zum Home-Bildschirm", step1: "Tippe in Safari auf „Teilen“ (ab iOS 26 im Menü •••)", step1Other: "Tippe in deinem Browser auf „Teilen“", step2: "Wähle „Zum Home-Bildschirm“ (ab iOS 26 zuerst „Mehr anzeigen“)", step3: "Wenn „Als Web-App öffnen“ erscheint, lass es eingeschaltet. Tippe dann auf „Hinzufügen“", noteOther: "„Zum Home-Bildschirm“ fehlt? Öffne diese Seite in Safari.", opening: "Zymi wird geöffnet …", open: "Zymi öffnen" },
@@ -111,24 +102,8 @@
     "uk": { guideTitle: "На початковий екран", step1: "Торкніться кнопки «Поширити» в Safari (у меню ••• на iOS 26 і новіших)", step1Other: "Торкніться кнопки «Поширити» в браузері", step2: "Виберіть «На початковий екран» (на iOS 26 і новіших спершу торкніться «Більше»)", step3: "Якщо бачите «Відкрити як вебпрограму», залиште ввімкненим. Потім торкніться «Додати»", noteOther: "Не знайшли «На початковий екран»? Відкрийте цю сторінку в Safari.", opening: "Відкриваємо Zymi…", open: "Відкрити Zymi" },
   };
 
-  // A positive Int64. Compared as text, because a JavaScript number rounds the largest ones.
-  function isAppID(value) {
-    return /^[1-9][0-9]{0,18}$/.test(value) && (value.length < 19 || value <= "9223372036854775807");
-  }
-
-  // The icon's address if it is one file directly inside an allowed folder, otherwise "".
-  function allowedIcon(value, folders) {
-    if (value.length >= 2000 || !/^https:\/\/[^\s"'()\\<>]+$/.test(value)) return "";
-    let url;
-    try { url = new URL(value); } catch { return ""; }
-    if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
-    const file = url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
-    const folder = url.origin + url.pathname.slice(0, url.pathname.length - file.length);
-    return folders.includes(folder) && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(file) ? url.href : "";
-  }
-
-  // The app only says "zh", so the device's own languages decide between the two scripts.
-  function pageLanguage(asked) {
+  // Chinese: the script from the tag, else from the device's own languages.
+  function chineseLanguage(asked) {
     const device = navigator.languages || [navigator.language || "en"];
     let tag = asked || device[0] || "en";
     if (tag.toLowerCase() === "zh") tag = device.find((each) => /^zh\b/i.test(each)) || tag;
@@ -150,7 +125,7 @@
   // The app sends its own language; anything else falls back to its base language, then English.
   function chatLanguage(asked) {
     const tag = asked || (navigator.languages || [navigator.language || "en"])[0] || "en";
-    if (/^zh\b/i.test(tag)) return pageLanguage(tag);
+    if (/^zh\b/i.test(tag)) return chineseLanguage(tag);
     const exact = CHAT_LANGUAGES.find((each) => each.toLowerCase() === tag.toLowerCase());
     if (exact) return exact;
     const [base, region] = tag.toLowerCase().split(/[-_]/);
@@ -160,7 +135,7 @@
   }
 
   function chatText(language) {
-    return Object.assign({}, TEXT[language] || TEXT.en, MORE_TEXT[language] || {}, CHAT_TEXT[language]);
+    return Object.assign({}, GUIDE[language] || GUIDE.en, MORE_TEXT[language] || {}, CHAT_TEXT[language]);
   }
 
   // Safari keeps the icon's address for this tab only. Storage can be blocked: the page works without it.
@@ -173,39 +148,32 @@
 
   const $ = (id) => document.getElementById(id);
 
-  // Safari reuses an open tab when only the fragment changes (a second game added from Zymi):
+  // Safari reuses an open tab when only the fragment changes (a second contact added from Zymi):
   // load the page again so it reads the new one. Our own replaceState below fires no hashchange.
   window.addEventListener("hashchange", () => location.reload());
 
-  // The app hands everything over in the fragment, which never reaches the server:
-  //   #app=<id>&name=<name>&scheme=<scheme>&lang=zh|en[&icon=<short-lived https URL, not encoded>]
-  // The icon comes last and as it is (its own query has `&` and `%` in it): everything after `icon=`.
-  // A contact's shortcut starts with `chat=` instead, and its picture is the data: URL after `pic=`:
-  //   #chat=<token>&name=<name>&scheme=<scheme>&lang=<language>[&pic=data:image/jpeg;base64,…]
   const hash = location.hash.slice(1);
-  const isChat = hash.startsWith("chat=");
-  const mark = isChat ? "&pic=" : "&icon=";
+  const mark = "&pic=";
   const at = hash.indexOf(mark);
   const params = new URLSearchParams(at < 0 ? hash : hash.slice(0, at));
-  const app = params.get("app") || "";
   const chat = params.get("chat") || "";
   const scheme = params.get("scheme") || "";
   const name = Array.from((params.get("name") || "").trim()).slice(0, 64).join("");
-  const language = isChat ? chatLanguage(params.get("lang")) : pageLanguage(params.get("lang"));
-  const text = isChat ? chatText(language) : TEXT[language];
+  const language = chatLanguage(params.get("lang"));
+  const text = chatText(language);
   const host = HOSTS[location.hostname];
 
   document.documentElement.lang = language;
   $("subtitle").textContent = text.subtitle;
 
-  if (!host || !host.schemes.includes(scheme) || !(isChat ? isChatToken(chat) : isAppID(app))) {
+  if (!host || !host.schemes.includes(scheme) || !isChatToken(chat)) {
     history.replaceState(null, "", location.pathname);
     $("error").textContent = text.invalid;
     return;
   }
 
-  // The Home Screen keeps this address, so it holds only what a launch needs, not the expiring icon.
-  const kept = Object.entries(isChat ? { chat, name, scheme, lang: language } : { app, name, scheme, lang: language })
+  // The Home Screen keeps this address, so it holds only what a launch needs, not the picture.
+  const kept = Object.entries({ chat, name, scheme, lang: language })
     .filter(([, value]) => value)
     .map(([key, value]) => key + "=" + encodeURIComponent(value));
   history.replaceState(null, "", location.pathname + "#" + kept.join("&"));
@@ -218,12 +186,9 @@
 
   // Safari takes the Home Screen icon from the page when the user adds it, and iOS keeps it from then
   // on. The address above no longer has it, so a reload before that reads it from this tab's storage.
-  // The favicon stays the Zymi icon on purpose: see "The share sheet's own picture" in README.md.
-  const iconKey = "zymi-shortcut-icon:" + (isChat ? "chat:" + chat : app);
+  const iconKey = "zymi-contact-icon:" + chat;
   const given = at < 0 ? "" : hash.slice(at + mark.length);
-  const icon = isChat
-    ? allowedPicture(given) || allowedPicture(remembered(iconKey))
-    : allowedIcon(given, host.icons) || allowedIcon(remembered(iconKey), host.icons);
+  const icon = allowedPicture(given) || allowedPicture(remembered(iconKey));
   if (icon) {
     const zymiIcon = $("touch-icon").getAttribute("href");
     remember(iconKey, icon);
@@ -236,7 +201,7 @@
   }
 
   const openZymi = () => {
-    location.href = isChat ? scheme + "://chat/open?c=" + chat : scheme + "://minigame/open?app=" + app;
+    location.href = scheme + "://chat/open?c=" + chat;
   };
   $("open").textContent = text.open;
   $("open").addEventListener("click", openZymi);

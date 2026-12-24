@@ -11,9 +11,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Zymi">
-<!-- The server sends the same policy as a header, plus frame-ancestors. See serve.mjs. -->
+<!-- The server sends the same policy as a header, plus frame-ancestors (landing/edge.js CONTACT_HEADERS). -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/; connect-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Zymi</title>
 <link rel="icon" href="apple-touch-icon.png">
 <link rel="apple-touch-icon" id="touch-icon" href="apple-touch-icon.png">

@@ -28,10 +28,7 @@
   },
   "owner_only_notice": true,
   "previews": ["g"],
-  "shortcut": {
-    "about": "Item 459: the Home Screen shortcut page at /miniapp/shortcut/ (zymi-ios ZymiMiniAppHomeShortcut and ZymiContactHomeShortcut), moved here from its own service. img_src is the page's icon prefix as it was served before, a mini app's icon from dev's assets bucket; the CSP adds data: for a contact's picture carried in the fragment.",
-    "img_src": ["https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/"]
-  },
+  "contact_shortcut": true,
   "share": {
     "about": "Round 9 (item 348): room and user links show what dev's homeserver lets a visitor see, looked up by the landing server (never the browser). The read-only account's token is LINKS_MATRIX_TOKEN in the host's secrets file, never here. Not sent to the page.",
     "homeserver": "https://matrix-dev.zymi.app"

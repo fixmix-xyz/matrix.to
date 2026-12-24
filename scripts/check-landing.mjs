@@ -27,8 +27,8 @@
 //    - wiping the glass does nothing; tilting the phone does nothing;
 //    - reduced motion still animates (an endless animation, a running scene);
 //    - the page requests anything but this origin (the CSP is unchanged, so that would show as a broken page).
-// 6. The Home Screen shortcut page at /miniapp/shortcut/ (item 459): its answers against the live service's, the mini
-//    app behaviour against the live page.js, contact links on both hosts (failure modes listed at the section).
+// 6. The contact shortcut page at /contact/shortcut/ (item 459), and /miniapp/… left to its own service (failure
+//    modes listed at the section).
 // Exit code 1 on any failure.
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -155,110 +155,81 @@ for (const requestLine of ["OPTIONS * HTTP/1.1", "GET http://evil.example/task/d
 }
 check("http", "still serving after the 400s", (await get("/")).status === 200, {});
 
-// 6. The Home Screen shortcut page (item 459), moved here from its own service. Failure modes first, each a check:
-//    - a status or header under /miniapp/shortcut differs from what the live service answered (fixtures/shortcut/
-//      live/answers.json), other than the CSP's added `data:`; or any other path's headers change;
-//    - the CSP lets in anything beyond the old one plus `data:` for images;
-//    - a mini app link does anything different from the live page.js (fixtures/shortcut/live/page.js);
-//    - a contact link with a bad token, another lane's scheme, a remote, SVG, PNG or oversized picture is accepted;
-//    - the release host (to.zymi.app) accepts the dev scheme, or the dev host the release one;
-//    - kinds.json does not list chat.
-const live = JSON.parse(await fs.readFile(path.join(root, "fixtures/shortcut/live/answers.json"), "utf8"));
-const SKIP = new Set(["date", "content-length", "transfer-encoding", "connection", "keep-alive"]);
-const widened = csp => csp.replace("img-src 'self' ", "img-src 'self' data: ");
-for (const [rawPath, want] of Object.entries(live.answers)) {
+// 6. The contact shortcut page (item 459, SPEC-deeplink round 10). Failure modes first, each a check below:
+//    - this server answers for /miniapp/… as anything but the page's 404 (the mini app page is another service's);
+//    - /contact/shortcut/ is missing, lacks noindex, or its CSP allows more than the page's plus data: images;
+//    - its path enters the AASA, so the app would take the link instead of Safari;
+//    - kinds.json does not say chat;
+//    - a contact link with a bad token, another lane's scheme, a foreign scheme or an unknown host opens anything;
+//    - a remote, SVG, PNG or oversized picture is used; a JPEG in the fragment is not drawn under the CSP.
+const CONTACT_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; "
+    + "font-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+for (const rawPath of ["/miniapp/shortcut/", "/miniapp/shortcut", "/miniapp/shortcut/page.js", "/miniapp/shortcut/kinds.json"]) {
     const got = await get(rawPath);
-    const headers = Object.fromEntries(Object.entries(got.headers).filter(([k]) => !SKIP.has(k)));
-    const expected = { ...want.headers };
-    if (rawPath.startsWith("/miniapp/shortcut")) expected["content-security-policy"] = widened(expected["content-security-policy"]);
-    // kinds.json is new: the only answer meant to change (404 live, 200 here).
-    if (rawPath.endsWith("/kinds.json")) {
-        let kinds = null;
-        try { kinds = JSON.parse(got.body).kinds; } catch { kinds = null; }
-        check("shortcut-http", rawPath, got.status === 200 && headers["content-type"] === "application/json" && kinds?.includes("chat") && kinds?.includes("minigame")
-            && headers["content-security-policy"] === expected["content-security-policy"] && headers["x-robots-tag"] === "noindex", { status: got.status, kinds });
-        continue;
-    }
-    check("shortcut-http", rawPath, got.status === want.status && JSON.stringify(Object.entries(headers).sort()) === JSON.stringify(Object.entries(expected).sort()),
-        { status: got.status, expected: want.status, headers, want: expected });
+    check("contact-page", `${rawPath} is not ours`, got.status === 404 && got.headers["x-robots-tag"] === undefined
+        && got.headers["content-security-policy"] === (await get("/anything/else")).headers["content-security-policy"], { status: got.status });
 }
-// The unchanged files are the live service's bytes, and the fixtures its page as recorded (sha256 in answers.json).
-const { createHash } = await import("node:crypto");
-const sha = body => createHash("sha256").update(body).digest("hex");
-for (const file of ["page.css", "apple-touch-icon.png"]) {
-    const served = await new Promise((resolve, reject) => http.get(`${origin}/miniapp/shortcut/${file}`, res => {
-        const chunks = []; res.on("data", c => chunks.push(c)); res.on("end", () => resolve(Buffer.concat(chunks)));
-    }).on("error", reject));
-    check("shortcut-http", `${file} is the live bytes`, sha(served) === live.sha256[`/miniapp/shortcut/${file}`], { sha: sha(served) });
+for (const [rawPath, status, type] of [["/contact/shortcut/", 200, "text/html; charset=utf-8"], ["/contact/shortcut/page.js", 200, "text/javascript; charset=utf-8"],
+    ["/contact/shortcut/page.css", 200, "text/css; charset=utf-8"], ["/contact/shortcut/apple-touch-icon.png", 200, "image/png"],
+    ["/contact/shortcut/kinds.json", 200, "application/json"], ["/contact/shortcut/nope.txt", 404, "text/plain; charset=utf-8"],
+    ["/contact/shortcut/?x=1", 200, "text/html; charset=utf-8"]]) {
+    const got = await get(rawPath);
+    check("contact-page", rawPath, got.status === status && got.headers["content-type"] === type && got.headers["content-security-policy"] === CONTACT_CSP
+        && got.headers["x-robots-tag"] === "noindex" && got.headers["referrer-policy"] === "no-referrer", { status: got.status, headers: got.headers });
 }
-for (const [fixture, livePath] of [["index.html", "/miniapp/shortcut/"], ["page.js", "/miniapp/shortcut/page.js"]]) {
-    const body = await fs.readFile(path.join(root, "fixtures/shortcut/live", fixture));
-    check("shortcut-http", `fixture ${fixture} is the live page`, sha(body) === live.sha256[livePath], { sha: sha(body) });
+{
+    const moved = await get("/contact/shortcut");
+    check("contact-page", "/contact/shortcut → 308", moved.status === 308 && moved.headers.location === "/contact/shortcut/", { status: moved.status });
+    let kinds = null;
+    try { kinds = JSON.parse((await get("/contact/shortcut/kinds.json")).body).kinds; } catch { kinds = null; }
+    check("contact-page", "kinds.json says chat", JSON.stringify(kinds) === JSON.stringify(["chat"]), { kinds });
+    const paths = JSON.parse((await get("/.well-known/apple-app-site-association")).body).applinks.details[0].components.map(c => c["/"]);
+    check("contact-page", "not in the AASA", !paths.some(p => p.startsWith("/contact") || p.startsWith("/miniapp")), { paths });
+    const html = (await get("/contact/shortcut/")).body;
+    const script = (await get("/contact/shortcut/page.js")).body;
+    check("contact-page", "nothing of the mini app page", !/minigame|amazonaws|appIcon|app=/.test(html + script), {});
 }
-const shortcutCsp = (await get("/miniapp/shortcut/")).headers["content-security-policy"];
-check("shortcut-http", "only images gain data:", shortcutCsp.split("; ").filter(d => d.includes("data:")).join() === shortcutCsp.split("; ").find(d => d.startsWith("img-src"))
-    && !/unsafe|\*|blob:|https?:\/\/(?!s3\.eu-west-2\.amazonaws\.com\/zymi-dev-assets-848776073113\/assets\/appIcon\/)/.test(shortcutCsp), { csp: shortcutCsp });
 
-// The page itself in a stub DOM (vm): the live page.js and ours, side by side.
+// The page in a stub DOM (vm).
 const { default: vm } = await import("node:vm");
-async function runPage(file, hash, hostname, standalone = true) {
+async function runContactPage(hash, hostname, standalone = true) {
     const els = {};
     const el = id => els[id] ??= { id, hidden: true, textContent: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
         getAttribute(k) { return this.attrs[k] ?? (k === "href" ? "apple-touch-icon.png" : ""); }, addEventListener() {} };
     const result = { open: null, kept: null };
-    const location = { hash: `#${hash}`, pathname: "/miniapp/shortcut/", hostname, reload() {}, set href(v) { result.open = v; }, get href() { return result.open; } };
+    const location = { hash: `#${hash}`, pathname: "/contact/shortcut/", hostname, reload() {}, set href(v) { result.open = v; }, get href() { return result.open; } };
     const context = { URLSearchParams, URL, location, navigator: { languages: ["en-GB"], userAgent: "Version/26 Safari/1", standalone },
         window: { addEventListener() {}, matchMedia: () => ({ matches: false }) },
         document: { documentElement: {}, getElementById: el, querySelector: () => el("meta"), addEventListener() {}, hidden: false, title: "" },
         history: { replaceState: (a, b, u) => { result.kept = u; } }, sessionStorage: { getItem: () => null, setItem() {} } };
-    vm.runInNewContext(await fs.readFile(file, "utf8"), context);
-    const seen = Object.fromEntries(Object.entries(els).map(([id, e]) => [id, { hidden: e.hidden, text: e.textContent, attrs: e.attrs }]));
-    return { ...result, title: context.document.title, seen };
-}
-const livePage = path.join(root, "fixtures/shortcut/live/page.js");
-const ourPage = path.join(root, "build", lane, "miniapp/shortcut/page.js");
-const ICON = "https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/a.png";
-const miniCases = [
-    ["to-dev.zymi.app", `app=42&name=Snake&scheme=zymi-dev&lang=en&icon=${ICON}`, true],
-    ["to-dev.zymi.app", `app=42&name=%E8%B4%AA%E5%90%83%E8%9B%87&scheme=zymi-dev&lang=zh&icon=${ICON}`, true],
-    ["to-dev.zymi.app", `app=42&name=Snake&scheme=zymi-dev&lang=en&icon=${ICON}`, false],
-    ["to-dev.zymi.app", "app=42&name=Snake&scheme=zymi-dev&lang=en", true],
-    ["to-dev.zymi.app", "app=42&name=Snake&scheme=zymi&lang=en", true],
-    ["to-dev.zymi.app", "app=4%202&name=Snake&scheme=zymi-dev&lang=en", true],
-    ["to-dev.zymi.app", "app=42&name=Snake&scheme=zymi-dev&lang=en&icon=https://evil.example/a.png", true],
-    ["to.zymi.app", "app=42&name=Snake&scheme=zymi&lang=en", true],
-    ["to.zymi.app", "app=42&name=Snake&scheme=zymi-dev&lang=en", true],
-    ["to.zymi.app", `app=42&name=Snake&scheme=zymi&lang=zh&icon=${ICON}`, false],
-    ["to-dev.zymi.app", "", true],
-];
-for (const [hostname, hash, standalone] of miniCases) {
-    const [before, after] = [await runPage(livePage, hash, hostname, standalone), await runPage(ourPage, hash, hostname, standalone)];
-    check("shortcut-mini", `${hostname} #${hash.slice(0, 48)} standalone=${standalone}`, JSON.stringify(before) === JSON.stringify(after), { before, after });
+    vm.runInNewContext(await fs.readFile(path.join(root, "build", lane, "contact/shortcut/page.js"), "utf8"), context);
+    return { ...result, icon: els.icon?.attrs.src ?? "", subtitle: els.subtitle?.textContent, error: els.error?.textContent };
 }
 const CHAT_TOKEN = "AbCdEfGhIjKlMnOpQrSt_-";
 const JPEG = `data:image/jpeg;base64,${"A".repeat(400)}==`;
-const chatCases = [
-    // [name, host, hash, expected open (null = refused or waits), picture kept]
+const REMOTE = "https://s3.eu-west-2.amazonaws.com/zymi-dev-assets-848776073113/assets/appIcon/a.png";
+for (const [name, hostname, hash, open, picture] of [
     ["dev host opens the chat", "to-dev.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en&pic=${JPEG}`, `zymi-dev://chat/open?c=${CHAT_TOKEN}`, true],
     ["release host opens the chat", "to.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi&lang=en&pic=${JPEG}`, `zymi://chat/open?c=${CHAT_TOKEN}`, true],
     ["release host refuses the dev scheme", "to.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en`, null, false],
     ["dev host refuses the release scheme", "to-dev.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi&lang=en`, null, false],
     ["foreign scheme refused", "to-dev.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=javascript&lang=en`, null, false],
     ["short token refused", "to-dev.zymi.app", "chat=short&name=Anna&scheme=zymi-dev&lang=en", null, false],
-    ["token with a slash refused", "to-dev.zymi.app", `chat=${CHAT_TOKEN.slice(0, 21)}%2F&name=Anna&scheme=zymi-dev&lang=en`, null, false],
-    ["remote picture dropped", "to-dev.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en&pic=${ICON}`, `zymi-dev://chat/open?c=${CHAT_TOKEN}`, false],
+    ["a mini app link refused", "to-dev.zymi.app", "app=42&name=Snake&scheme=zymi-dev&lang=en", null, false],
+    ["unknown host refused", "evil.example", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en`, null, false],
+    ["remote picture dropped", "to-dev.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en&pic=${REMOTE}`, `zymi-dev://chat/open?c=${CHAT_TOKEN}`, false],
     ["SVG picture dropped", "to-dev.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en&pic=data:image/svg+xml;base64,PHN2Zz4=`, `zymi-dev://chat/open?c=${CHAT_TOKEN}`, false],
     ["PNG picture dropped", "to-dev.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en&pic=data:image/png;base64,${"A".repeat(400)}`, `zymi-dev://chat/open?c=${CHAT_TOKEN}`, false],
     ["oversized picture dropped", "to-dev.zymi.app", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en&pic=data:image/jpeg;base64,${"A".repeat(1800)}`, `zymi-dev://chat/open?c=${CHAT_TOKEN}`, false],
-    ["unknown host refused", "evil.example", `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en`, null, false],
-];
-for (const [name, hostname, hash, open, picture] of chatCases) {
-    const r = await runPage(ourPage, hash, hostname);
-    const icon = r.seen.icon?.attrs.src ?? "";
-    check("shortcut-chat", name, r.open === open && (picture ? icon.startsWith("data:image/jpeg;base64,") : !icon.startsWith("data:")), { open: r.open, icon: icon.slice(0, 40) });
+]) {
+    const r = await runContactPage(hash, hostname);
+    check("contact-page", name, r.open === open && (picture ? r.icon.startsWith("data:image/jpeg;base64,") : !r.icon.startsWith("data:")), { open: r.open, icon: r.icon.slice(0, 40) });
 }
-const tab = await runPage(ourPage, `chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=en&pic=${JPEG}`, "to-dev.zymi.app", false);
-check("shortcut-chat", "in a Safari tab it only shows the guide", tab.open === null && tab.kept?.includes(`chat=${CHAT_TOKEN}`) && !tab.kept.includes("pic="), { kept: tab.kept });
+{
+    const tab = await runContactPage(`chat=${CHAT_TOKEN}&name=Anna&scheme=zymi-dev&lang=uk&pic=${JPEG}`, "to-dev.zymi.app", false);
+    check("contact-page", "in a Safari tab only the guide, picture out of the address", tab.open === null && tab.kept?.includes(`chat=${CHAT_TOKEN}`)
+        && !tab.kept.includes("pic=") && tab.subtitle === "Чат у Zymi", { kept: tab.kept, subtitle: tab.subtitle });
+}
 
 // 3. The page in Chrome.
 const UA = {
@@ -318,20 +289,19 @@ check("page", "design G rendered under the unchanged CSP", /<h1 class="b-title[^
 check("page", "the locked room in frosted glass under the unchanged CSP", /<h1 class="fg-title"[^>]*><span class="ph"/.test(await fs.readFile(path.join(out, "room-zh-mac.html"), "utf8")), {});
 const evil = await chromeRun([`--user-agent=${UA.iphone}`, "--dump-dom"], `${origin}/#//evil.example/`);
 check("page", "legacy-protocol-relative-rejected", /data-status="malformed"/.test(evil), {});
-// The shortcut page in Chrome, under the header CSP above: a contact link's JPEG from the fragment is the picture,
-// and a refused (PNG) one leaves the Zymi icon. A CSP without data: turns the first into the Zymi icon (onerror).
+// The contact page in Chrome under its header CSP: the fragment's JPEG is the picture; a PNG leaves the Zymi icon.
 {
-    const jpeg = (await fs.readFile(path.join(root, "fixtures/shortcut/contact-24px.jpg"))).toString("base64");
-    const hash = `chat=AbCdEfGhIjKlMnOpQrSt_-&name=Anna&scheme=zymi-dev&lang=en&pic=`;
-    for (const [name, pic, wantData] of [["shortcut-chat-jpeg", `data:image/jpeg;base64,${jpeg}`, true], ["shortcut-chat-png", `data:image/png;base64,${jpeg}`, false]]) {
+    const jpeg = (await fs.readFile(path.join(root, "fixtures/contact-24px.jpg"))).toString("base64");
+    const hash = "chat=AbCdEfGhIjKlMnOpQrSt_-&name=Anna&scheme=zymi-dev&lang=en&pic=";
+    for (const [name, pic, wantData] of [["contact-jpeg", `data:image/jpeg;base64,${jpeg}`, true], ["contact-png", `data:image/png;base64,${jpeg}`, false]]) {
         // 127.0.0.1 is one of the page's own hosts (a laptop's); *.zymi.app over http is HSTS-preloaded (.app).
-        const url = `${origin}/miniapp/shortcut/#${hash}${pic}`;
+        const url = `${origin}/contact/shortcut/#${hash}${pic}`;
         const extra = [`--user-agent=${UA.iphone}`];
         const dom = await chromeRun([...extra, "--dump-dom"], url);
         await fs.writeFile(path.join(out, `${name}.html`), dom);
         await chromeRun([...extra, "--window-size=500,860", `--screenshot=${path.join(out, `${name}.png`)}`], url);
         const src = /<img[^>]*id="icon"[^>]*src="([^"]*)"/.exec(dom)?.[1] ?? /<img[^>]*src="([^"]*)"[^>]*id="icon"/.exec(dom)?.[1] ?? "";
-        check("shortcut-chrome", name, wantData ? src.startsWith("data:image/jpeg;base64,") : !src.startsWith("data:"), { src: src.slice(0, 40) });
+        check("contact-chrome", name, wantData ? src.startsWith("data:image/jpeg;base64,") : !src.startsWith("data:"), { src: src.slice(0, 40) });
     }
 }
 
