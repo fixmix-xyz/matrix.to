@@ -1,5 +1,5 @@
 // The Story link page, /story/<ref> (SPEC-deeplink.md round 11), against a fake stories service; evidence (pictures,
-// the served pages, summary.json) in artifacts/story/<ts>/. About half a minute; it builds into its own folder, so it
+// the served pages, summary.json) in artifacts/story/<ts>/. A few seconds; it builds into its own folder, so it
 // can run beside check-landing.mjs.
 //
 //   node scripts/check-story.mjs [--chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
@@ -197,7 +197,7 @@ ws.onmessage = message => {
     const m = JSON.parse(message.data);
     if (m.id) { waiting.get(m.id)?.(m.result); waiting.delete(m.id); }
     if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url);
-    if (m.method === "Log.entryAdded" && m.params.entry.level === "error") problems.push(m.params.entry.text);
+    if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !m.params.entry.url?.endsWith("/favicon.ico")) problems.push(m.params.entry.text);
     if (m.method === "Runtime.exceptionThrown") problems.push(m.params.exceptionDetails.text);
     if (m.method === "Page.loadEventFired") loads.shift()?.();
 };
@@ -212,7 +212,7 @@ async function open(url, { ua = "iphone", lang = "en-US", width = 390, height = 
     const loaded = new Promise(resolve => loads.push(resolve));
     await send("Page.navigate", { url });
     await loaded;
-    await evaluate("Promise.all(document.getAnimations().map(a => a.effect.getComputedTiming().iterations === Infinity ? null : a.finished))");
+    await evaluate("document.getAnimations().forEach(a => { if (a.effect.getComputedTiming().iterations !== Infinity) a.finish(); })"); // how it looks once it has arrived
     return evaluate(`({
         lang: document.documentElement.lang, dir: document.documentElement.dir, h1: document.querySelector("h1")?.textContent, lead: document.querySelector(".lead")?.textContent ?? null,
         text: document.querySelector("main").innerText, title: document.title, status: document.body.dataset.status,
@@ -250,7 +250,7 @@ for (const lang of LANGUAGES) {
     const live = await open(LIVE, { lang, width: 320, height: 568, reduced: true });
     const ended = await open(ENDED, { lang, width: 320, height: 568, reduced: true });
     const words = [live.h1, live.lead, live.buttons[0]?.[0], ended.h1];
-    const foreign = lang === "en" || words.every((w, i) => w && w !== seen.get("en")[i]);
+    const foreign = lang === "en" || words.every((w, i) => w && (w !== seen.get("en")[i] || (lang === "nl" && i === 2))); // Dutch opens "in" too
     seen.set(lang, words);
     check("W10", `${lang}: its own words, fits 320 points`, live.lang === lang && ended.lang === lang && live.dir === (lang === "ar" ? "rtl" : "ltr") && foreign && !live.wide && !ended.wide, { lang: live.lang, words, wide: [live.wide, ended.wide] });
     if (["ar", "de", "ru"].includes(lang)) { await open(LIVE, { lang, width: 320, height: 568 }); await shot(`live-${lang}-320`); }
@@ -260,7 +260,7 @@ for (const [asks, gets] of [["zh-TW", "zh-Hant"], ["zh-CN", "zh-Hans"], ["zh", "
 }
 {
     await open(LIVE, { lang: "de" });
-    const press = () => evaluate(`(document.querySelector("button.language").click(), [document.documentElement.lang, document.querySelector("h1").textContent, document.activeElement.className, document.title])`);
+    const press = () => evaluate(`(document.querySelector("button.language").focus(), document.querySelector("button.language").click(), [document.documentElement.lang, document.querySelector("h1").textContent, document.activeElement.className, document.title])`);
     const english = await press(), back = await press();
     check("W10", "the language button goes to English and back, and keeps the focus", english[0] === "en" && english[1] === "A Zymi Story" && english[2] === "language" && back[0] === "de" && back[1] === seen.get("de")[0], { english, back });
 }

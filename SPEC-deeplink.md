@@ -165,7 +165,7 @@
 ### 4.1 生成规则（逐字节确定）
 
 1. 规范链接是 `https://<本发布线的第一个 host>/<kind>/<id>[/e/<event>][?via=<server>&via=<server>…]`，**不带片段**。query 只有一种：房间链接（`r`、`roomid`）的 `via`，见第 9 条；别的 kind 一律不带 query。
-2. `kind` 只能是小写的 `u`、`r`、`roomid`、`task`、`goal`、`agent`、`artifact`、`circle`。`invite` 和 `team` 预留，现在不生成。
+2. `kind` 只能是小写的 `u`、`r`、`roomid`、`task`、`goal`、`agent`、`artifact`、`circle`、`story`（第十一轮）。`invite` 和 `team` 预留，现在不生成。
    - **L2 提议（待定，见 §4.4 和 §11）：** 新增 `expert`（目录条目，Q-A）、`space`（Zymi Space 应用，Q-S），以及两个页面类 kind `settings` 和 `me`（E3）；`agent` 收窄成只表示本账号的主智能体（Q-A）；`circle` 的 id 指 feed 条目（Q-C）。这些定下来之前，生成器不生成它们，解析器照旧判 `unknown_kind`（老版本 App 提示“请更新”）。定下来以后，先加向量，再改 core（先红后绿）。
 3. Matrix ID 去掉 sigil 再放进路径（`@`、`#`、`!`、`$`），写法照搬 MSC2312。
 4. 编码：把 ID 的 UTF-8 字节逐个处理。`A-Z a-z 0-9 - . _ ~ :` 原样保留，其余字节一律写成 `%XX`（十六进制用大写）。所以 `:` **永远不编码**，`+` 写成 `%2B`，`/` 写成 `%2F`，`@` 写成 `%40`。
@@ -233,7 +233,7 @@
 | `{other_lane: <名字>}` | 是我们另一条发布线的链接 | 提示“这是 <名字> 环境的链接”，不打开 |
 | `{not_ours: true}` | 不是我们的链接 | 按原来的规则处理，比如交给系统浏览器 |
 
-`link` 的类型叫 **`DeepLink`**（不叫 `Link`：SwiftUI 已经有 `Link` 和 `ShareLink`）。向量里的形状：`{kind: user, user_id}`、`{kind: room, room_id | room_alias, event_id?, via?}`、`{kind: task | goal | agent | artifact | circle, id}`；`via` 是服务器名的数组，为空时向量里省略这个字段。zymi-core、Swift 和 TypeScript 里房间分成两种：`room {room_id, event_id?, via}` 和 `roomAlias {room_alias, event_id?, via}`，不会出现两个都有或都没有的值。`source` 取值有 `canonical`、`scheme`、`matrix_to` 三种，用于统计和排查（`matrix_uri` 和 `zymix` 随 B1 删掉）。
+`link` 的类型叫 **`DeepLink`**（不叫 `Link`：SwiftUI 已经有 `Link` 和 `ShareLink`）。向量里的形状：`{kind: user, user_id}`、`{kind: room, room_id | room_alias, event_id?, via?}`、`{kind: task | goal | agent | artifact | circle | story, id}`；`via` 是服务器名的数组，为空时向量里省略这个字段。zymi-core、Swift 和 TypeScript 里房间分成两种：`room {room_id, event_id?, via}` 和 `roomAlias {room_alias, event_id?, via}`，不会出现两个都有或都没有的值。`source` 取值有 `canonical`、`scheme`、`matrix_to` 三种，用于统计和排查（`matrix_uri` 和 `zymix` 随 B1 删掉）。
 
 生成的结果是 url，或者错误之一：`invalid_id`（ID 或 `via` 不符合 §4.1）、`no_scheme`（这个平台没配 scheme，只有 handoff 会报）。`foreign_server` 第八轮删掉；各语言的绑定可以把这个枚举值留到下一次接口清理，但任何函数都不再返回它。
 
@@ -388,7 +388,7 @@ lane = {
 ```json
 {"applinks":{"details":[{"appIDs":["<B3>"],"components":[
   {"/":"/u/*"},{"/":"/r/*"},{"/":"/roomid/*"},{"/":"/task/*"},{"/":"/goal/*"},
-  {"/":"/agent/*"},{"/":"/artifact/*"},{"/":"/circle/*"},{"/":"/invite/*"},{"/":"/team/*"}]}]}}
+  {"/":"/agent/*"},{"/":"/artifact/*"},{"/":"/circle/*"},{"/":"/invite/*"},{"/":"/team/*"},{"/":"/story/*"}]}]}}
 ```
 
 - **L2（E7）：** §4.4 提议的 kind 定下来以后，在**第一次上线 AASA 之前**，把 `{"/":"/expert/*"}`、`{"/":"/space/*"}`、`{"/":"/settings/*"}`、`{"/":"/me/*"}` 一次全部加进去（Q-M 如果决定音乐帖子用链接域名，也把它的路径一起加上）。规则：每加一个 kind，AASA、§6.3 的 `pathPrefix` 和落地页的类型名要在同一次改动里一起加。AASA 只列我们的路径（正面清单），首页和其它路径不列。
@@ -794,3 +794,17 @@ lane = {
 | S4 | — | `kinds.json`（`{"kinds":["chat"]}`）是 App 的开关：它答 200 且列出 `chat`，App 才显示联系人的「添加到主屏幕」 |
 
 证明：`npm run check` 第 6 部分：`/miniapp/…` 只得到落地页的 404；`/contact/shortcut/` 的状态码、类型和响应头；它不在 AASA 里；页面里没有小程序的东西；联系人链接在两个主机上的接受和拒绝，图片的取舍；新 CSP 下 headless Chrome 画出片段里的 JPEG。正式环境 to.zymi.app 目前连不上，本仓库也只有 dev 的配置。
+
+### 第十一轮：快拍链接（负责人 12-27）
+
+负责人的决定：快拍可以发链接；链接只打开 Zymi，能看的人在 App 里看，其他人看到的网页没有内容也没有作者。服务端的规则在 zymi-stories `docs/api.md` §6.21。
+
+| 编号 | 改了哪一节 | 内容 |
+|---|---|---|
+| T1 | §4.1、§4.3、§4.5 | 新 kind `story`：`/story/<ref>`，scheme 形式 `<scheme>://open/story/<ref>`。`ref` 正好 22 个字母或数字，是链接自己的随机数，**不是快拍 ID**；别的写法都是 `malformed`。查询串丢掉。加了 7 条解析向量和 2 条生成向量。**zymi-core 的 `links.rs` 和它那份向量还没有改，要跟上**；在那之前 App 判 `unknown_kind` |
+| T2 | §6.1 | AASA 加 `/story/*`（现在十一个路径），不看开关：Apple 的 CDN 有缓存，要先发出去。Android 的 App Links 用同一个 https 地址，等 B1 有了包名，`assetlinks.json` 已经覆盖整个主机 |
+| T3 | §6.5 | `/story/<ref>` 是单独的页面（`landing/story-link/`），200，LIVE 或 ENDED 两种。服务器只问快拍服务一件事（`landing/story-server.js`）；只有它明确说 ENDED 才显示已结束，超时、限流、出错、看不懂都显示 LIVE。格式不对的链接不去问，照旧 404。环境变量 `LINKS_STORIES_URL` 为空（默认）时和以前一样：404，「可能需要更新 App」 |
+| T4 | §8.3 | **不泄露：** 不存在和已结束的链接，页面逐字节相同、响应头相同；发出去的 HTML 里没有 `ref`（按钮由页面自己从地址生成）；预览的标题和图对所有链接、两种状态都一样；日志只写 `/story/*`；转给快拍服务的只有 `ref` 和访客地址。`Cache-Control: no-store`，`X-Robots-Tag: noindex, nofollow`；CSP 不变 |
+| T5 | — | 文字有 24 种语言（和 `/contact/shortcut/` 相同），英文是源文；「快拍」一词用 App 里各语言已有的译法。英文之外的译文还没有母语者看过 |
+
+证明：`npm run check:story`（失败清单 W1–W10 写在文件开头；假的快拍服务加 headless Chrome；图片在 `artifacts/story/<ts>/`）。

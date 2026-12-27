@@ -1,0 +1,17 @@
+/* The Story link page: landing.css's shell with one picture. picture.png is cut from picture.svg and is also the
+   link's preview, so it is dark in both themes. */
+
+.picture {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1200 / 630;
+    margin: 0 0 20px;
+    border-radius: 24px;
+    background: #2b2b2b; /* the picture's own ground, while it loads */
+}
+@media (min-width: 560px) { .picture { margin-top: 12px; } } /* clear of the header, as on a phone */
+@media (prefers-color-scheme: dark) { .picture { box-shadow: 0 0 0 1px var(--line); } }
+
+main > .note { margin-top: 12px; color: var(--secondary); }
+main > .store { margin-top: 16px; min-height: 44px; }

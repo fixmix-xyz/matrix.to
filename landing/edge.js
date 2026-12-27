@@ -33,6 +33,9 @@ limitations under the License.
 //   `/contact/shortcut` redirects to the slash form. It is not a link kind: not in the AASA, not parsed.
 //   `/miniapp/…` is not ours (the mini app page is another service's) and is never answered as anything but the
 //   page's 404.
+// - `/story/<ref>`, a link to somebody's Story (round 11), when the host passes a `stories` (landing/story-server.js):
+//   a page of its own, LIVE or ENDED, with nothing else known and the reference nowhere in it. Never stored or
+//   indexed. Without a `stories` it is a kind this site doesn't know, as before.
 // - a room or user link, when the host passes a `share` (landing/share-server.js, round 9): the same page with what
 //   a visitor may see in a JSON data block; `/_a/<signed>`: a public room's avatar. The browser still requests
 //   nothing but this origin.
@@ -41,7 +44,7 @@ limitations under the License.
 import { linkParse } from "./links.js";
 
 /** The canonical kinds' first path segments (§6.1's AASA paths, reserved ones included). */
-export const CANONICAL_KINDS = ["u", "r", "roomid", "task", "goal", "agent", "artifact", "circle", "invite", "team"];
+export const CANONICAL_KINDS = ["u", "r", "roomid", "task", "goal", "agent", "artifact", "circle", "invite", "team", "story"];
 
 // font-src 'self' (item 348): the locked page's title font, DM Serif Display, served from /share/fonts/ (SIL OFL).
 export const SECURITY_HEADERS = {
@@ -51,6 +54,15 @@ export const SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
 };
+
+/** A Story link's headers, whatever the answer: the page's, and nobody keeps or indexes it. */
+export const STORY_HEADERS = { ...SECURITY_HEADERS, "X-Robots-Tag": "noindex, nofollow" };
+
+/** A Story link's page as built; it is only ever served at `/story/<ref>`. */
+const STORY_PAGE = "/story-link/index.html";
+
+/** Whether a path is under `/story/`, a whole link or not. */
+export const isStoryPath = path => path.startsWith("/story/");
 
 /** A preview's headers: the same policy, except inline script and style (the prototypes are single files). */
 export const PREVIEW_HEADERS = {
@@ -91,7 +103,7 @@ export function route(rawPath, site) {
         const file = site.files.get(path === "/contact/shortcut/" ? "/contact/shortcut/index.html" : path);
         return file ? { status: 200, ...file, contact: true } : { status: 404, type: "text/plain; charset=utf-8", body: "Not found\n", contact: true };
     }
-    const file = path !== "/" && site.files.get(path);
+    const file = path !== "/" && path !== STORY_PAGE && site.files.get(path);
     if (file) return { status: 200, ...file };
     const links = site.config.links;
     const verdict = linkParse(`https://${links.hosts[0]}${path}`, links);
@@ -105,8 +117,9 @@ const NOT_FOUND = { status: 404, type: "text/plain; charset=utf-8", body: "Not f
  * page carries what the lane's homeserver says a visitor may see, and `/_a/…` serves a public room's avatar.
  * Every non-public room gets the same bytes (share-server.js decides that; this only injects).
  */
-export async function respond(rawPath, rawQuery, site, share, inject) {
+export async function respond(rawPath, rawQuery, site, share, inject, stories, visitor) {
     const path = rawPath.split("?")[0].split("#")[0] || "/";
+    if (isStoryPath(path)) return respondStory(path, site, stories, visitor);
     if (share && path.startsWith("/_a/")) {
         const avatar = await share.avatar(path);
         return avatar ? { status: 200, type: avatar.type, body: avatar.body, cache: "public, max-age=86400" } : NOT_FOUND;
@@ -120,14 +133,23 @@ export async function respond(rawPath, rawQuery, site, share, inject) {
     return data ? { ...result, body: inject(result.body, data) } : result;
 }
 
+/** A Story link: the page for the state the stories service gives. A broken link never reaches the service. */
+async function respondStory(path, site, stories, visitor) {
+    if (!stories) return { ...route(path, site), status: 404 };
+    const { link } = linkParse(`https://${site.config.links.hosts[0]}${path}`, site.config.links);
+    if (!link) return { ...route(path, site), story: true };
+    const page = site.files.get(STORY_PAGE);
+    return { status: 200, type: page.type, body: stories.page(page.body, await stories.state(link.id, visitor)), story: true };
+}
+
 /** The Fetch API wrapper: `export default {fetch: request => handleRequest(request, site)}` on a worker. */
-export async function handleRequest(request, site, share = null, inject = null) {
+export async function handleRequest(request, site, share = null, inject = null, stories = null, visitor = "") {
     if (request.method !== "GET" && request.method !== "HEAD") {
         return new Response("Method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...SECURITY_HEADERS } });
     }
     const url = new URL(request.url);
-    const result = await respond(url.pathname, url.search, site, share, inject);
-    const headers = { "Content-Type": result.type, "Cache-Control": result.cache ?? "no-cache", ...(result.contact ? CONTACT_HEADERS : result.preview ? PREVIEW_HEADERS : SECURITY_HEADERS) };
+    const result = await respond(url.pathname, url.search, site, share, inject, stories, visitor);
+    const headers = { "Content-Type": result.type, "Cache-Control": result.story ? "no-store" : result.cache ?? "no-cache", ...(result.story ? STORY_HEADERS : result.contact ? CONTACT_HEADERS : result.preview ? PREVIEW_HEADERS : SECURITY_HEADERS) };
     if (result.location) headers.Location = result.location;
     return new Response(request.method === "HEAD" ? null : result.body, { status: result.status, headers });
 }

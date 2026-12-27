@@ -85,6 +85,21 @@ shows "Add to Home Screen" for a contact only while this answers. Listener rule 
 `/miniapp/shortcut/` is not this server's: the mini app shortcut page is another service, behind a listener rule of
 its own ahead of rule 35. Nothing here answers for it or changes it; do not touch that rule.
 
+## Story links (round 11)
+
+`https://to-dev.zymi.app/story/<ref>` is a page of its own (`landing/story-link/`): the same picture and words for
+every link, LIVE or ENDED. Off until `compose.env` sets `LINKS_STORIES_URL` to the stories service as this host reaches
+it, ending in `/_zymi/stories`; then the same `up -d --wait`, no new image. To turn it off, empty it again.
+
+- The server asks one thing: `GET <LINKS_STORIES_URL>/public/story-links/<ref>`, with `X-Visitor-IP`, the last address in
+  the load balancer's `X-Forwarded-For`. It holds no key: the gateway lets this server through and adds the key.
+- If another proxy ever stands in front of the load balancer, that last address is the proxy's, and all visitors share
+  one limit. Change `visitorOf` in `scripts/serve.js` first.
+- No answer, a limit or an error is the LIVE page; the log then says `stories service: <why>`, never the reference.
+- This server logs `GET /story/* 200`. **The load balancer's own access log, if it is on, writes the whole path**; so may
+  the gateway's. Turn it off or strip `/story/` and `/public/story-links/` there.
+- `/story/*` is in the AASA whatever the setting: Apple's CDN keeps the file for a while, so it goes out first.
+
 ## Deploy
 
 Over SSM (`aws ssm send-command --document-name AWS-RunShellScript`, each script as one `commands` string), with
@@ -155,6 +170,9 @@ From anywhere:
   `curl -sI https://to-dev.zymi.app/contact/shortcut/` → 200 with `img-src 'self' data:` and `x-robots-tag: noindex`.
   The mini app page is unchanged: `curl -sI https://to-dev.zymi.app/miniapp/shortcut/` still answers with its own
   service's headers (its CSP names the S3 icon folder).
+- Round 11, with `LINKS_STORIES_URL` set: `curl -si https://to-dev.zymi.app/story/0000000000000000000000` → 200 after
+  about 0.6 s, `cache-control: no-store`, `x-robots-tag: noindex, nofollow` and `data-state="ENDED"` in the body.
+  `data-state="LIVE"` for that made-up link means the service was not reached. Without the setting: 404.
 - `aws elbv2 describe-target-health` on `zymi-dev-links` → `healthy`; `https://dev.zymi.app/ready` and
   `https://matrix-dev.zymi.app/_matrix/client/versions` still answer 200.
 

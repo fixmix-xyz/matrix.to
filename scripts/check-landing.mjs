@@ -132,8 +132,8 @@ for (const file of ["/.well-known/apple-app-site-association", "/.well-known/ass
 }
 const aasa = JSON.parse((await get("/.well-known/apple-app-site-association")).body);
 const paths = aasa.applinks.details[0].components.map(c => c["/"]);
-check("well-known", "aasa paths are §6.1's ten", JSON.stringify(paths) === JSON.stringify(
-    ["/u/*", "/r/*", "/roomid/*", "/task/*", "/goal/*", "/agent/*", "/artifact/*", "/circle/*", "/invite/*", "/team/*"]), { paths });
+check("well-known", "aasa paths are §6.1's eleven", JSON.stringify(paths) === JSON.stringify(
+    ["/u/*", "/r/*", "/roomid/*", "/task/*", "/goal/*", "/agent/*", "/artifact/*", "/circle/*", "/invite/*", "/team/*", "/story/*"]), { paths });
 check("well-known", "aasa app id from config", JSON.stringify(aasa.applinks.details[0].appIDs) === JSON.stringify(site.config.apple.app_ids),
     { appIDs: aasa.applinks.details[0].appIDs });
 
