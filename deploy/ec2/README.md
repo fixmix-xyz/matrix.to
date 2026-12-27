@@ -93,6 +93,11 @@ it, ending in `/_zymi/stories`; then the same `up -d --wait`, no new image. To t
 
 - The server asks one thing: `GET <LINKS_STORIES_URL>/public/story-links/<ref>`, with `X-Visitor-IP`, the last address in
   the load balancer's `X-Forwarded-For`. It holds no key: the gateway lets this server through and adds the key.
+- The gateway rule for it allows one thing: `GET` of `/_zymi/stories/public/story-links/` followed by exactly 22 letters
+  and digits, from this server only. How to set it up and check it is in our internal deploy note.
+- `LINKS_STORIES_URL` must be a whole address, `https://` included, or the server doesn't start. Open a group or person
+  link after changing it.
+- Set it only once the app that knows these links is out.
 - If another proxy ever stands in front of the load balancer, that last address is the proxy's, and all visitors share
   one limit. Change `visitorOf` in `scripts/serve.js` first.
 - No answer, a limit or an error is the LIVE page; the log then says `stories service: <why>`, never the reference.
