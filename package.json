@@ -10,7 +10,8 @@
     "build": "node scripts/build.js --lane dev",
     "start": "node scripts/serve.js --lane dev",
     "test": "node scripts/test-links.mjs",
-    "check": "node scripts/check-landing.mjs --lane dev"
+    "check": "node scripts/check-landing.mjs --lane dev",
+    "check:story": "node scripts/check-story.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.11.1",

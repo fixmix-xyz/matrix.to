@@ -33,6 +33,8 @@ const RESERVED_SCHEMES = ["http", "https", "ws", "wss", "ftp", "file", "matrix",
 const FOREIGN_SCHEMES = ["zymix", "zymixdemo", "siuper", "unseal"];
 const PLATFORMS = ["ios", "macos", "android", "windows"];
 const ZYMI_KINDS = ["task", "goal", "agent", "artifact", "circle"];
+/** Kinds whose link is `/<kind>/<id>`. */
+const ID_KINDS = [...ZYMI_KINDS, "story"];
 
 export class ZymiError extends Error {
     constructor(code, message) {
@@ -133,6 +135,10 @@ export const ids = {
             return colon >= 0 && isOpaque(rest.slice(0, colon)) && isServerName(rest.slice(colon + 1));
         };
         return byteLength(id) <= MAX_MATRIX_ID_BYTES && (base64 || opaque()) ? id : null;
+    },
+    /** A link to a Story (round 11): the link's own random reference, never the Story's ID. */
+    story(id) {
+        return /^[0-9A-Za-z]{22}$/.test(id) ? id : null;
     },
     zymi(id) {
         const length = byteLength(id);
@@ -339,9 +345,9 @@ function grammar(segments, query) {
         const eventId = event === null ? null : `$${decode(event)}`;
         return room(`${sigil}${decode(rest[0])}`, eventId, readVia(query));
     }
-    if (ZYMI_KINDS.includes(kind)) {
+    if (ID_KINDS.includes(kind)) {
         if (rest.length !== 1) fail("malformed");
-        const id = ids.zymi(decode(rest[0]));
+        const id = kind === "story" ? ids.story(decode(rest[0])) : ids.zymi(decode(rest[0]));
         if (id === null) fail("malformed");
         return { kind, id };
     }
@@ -496,8 +502,9 @@ function linkPath(link) {
             throw new BuildError("invalid_id");
         }
         default:
-            if (link && ZYMI_KINDS.includes(link.kind)) {
-                return `/${link.kind}/${valid(typeof link.id === "string" ? ids.zymi(link.id) : null)}`;
+            if (link && ID_KINDS.includes(link.kind)) {
+                const check = link.kind === "story" ? ids.story : ids.zymi;
+                return `/${link.kind}/${valid(typeof link.id === "string" ? check(link.id) : null)}`;
             }
             throw new BuildError("invalid_id");
     }

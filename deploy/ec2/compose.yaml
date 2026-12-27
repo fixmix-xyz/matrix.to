@@ -20,6 +20,8 @@ services:
     # LINKS_SHARE_LOOKUPS=on. Not a secret.
     environment:
       LINKS_SHARE_LOOKUPS: ${LINKS_SHARE_LOOKUPS:-off}
+      # Story links (SPEC-deeplink.md round 11): off while empty. Not a secret.
+      LINKS_STORIES_URL: ${LINKS_STORIES_URL:-}
     env_file:
       - path: ${LINKS_SECRETS_FILE:-/srv/zymi/links-dev/secrets.env}
         required: false

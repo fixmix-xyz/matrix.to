@@ -103,7 +103,9 @@ function read() {
         return { verdict };
     }
     // The query too: a room link's via (§4.2 rule 9) goes on to the handoff.
-    return { verdict: linkParse(`https://${links.hosts[0]}${location.pathname}${location.search}`, links) };
+    const verdict = linkParse(`https://${links.hosts[0]}${location.pathname}${location.search}`, links);
+    // A Story link has a page of its own (story-link/); this one is served for it only while that is off.
+    return { verdict: verdict.link?.kind === "story" ? { reject: "unknown_kind" } : verdict };
 }
 
 function element(tag, attributes = {}, text) {

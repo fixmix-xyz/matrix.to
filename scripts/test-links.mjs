@@ -20,7 +20,7 @@ const jsonOut = args.includes("--json") ? args[args.indexOf("--json") + 1] : nul
 // Mutations rewrite a copy of the module; the real file is never touched.
 const MUTATIONS = {
     "empty-segment": ['if (segments.some(s => s === "")) fail("malformed");', ""],
-    "no-kind-check": ["const id = ids.zymi(decode(rest[0]));", "const id = decode(rest[0]);"],
+    "no-kind-check": ["ids.story(decode(rest[0])) : ids.zymi(decode(rest[0]));", "ids.story(decode(rest[0])) : decode(rest[0]);"],
     // zymi-core links::own_scheme (zymi-services 56c16ec6): the reserved table has mailto/tel/sms/maps, and a scheme is 2+ characters.
     "reserved-short": [', "mailto", "tel", "sms", "maps"];', '];'],
     "one-char-scheme": ["/^[a-z][a-z0-9+.-]+$/", "/^[a-z][a-z0-9+.-]*$/"],
