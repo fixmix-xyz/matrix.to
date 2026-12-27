@@ -15,3 +15,6 @@
 
 main > .note { margin-top: 12px; color: var(--secondary); }
 main > .store { margin-top: 16px; min-height: 44px; }
+
+/* Without JavaScript the page holds both states' words, so its bytes differ in data-state alone. */
+body[data-state="LIVE"] .if-ended, body[data-state="ENDED"] .if-live { display: none; }

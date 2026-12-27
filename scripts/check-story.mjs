@@ -244,6 +244,12 @@ const LIVE = `${origin}/story/${ref("live")}`, ENDED = `${origin}/story/${ref("e
     const offPage = await open(`${offOrigin}/story/${ref("live")}`);
     check("W1", "off: the page says to update, and offers nothing", offPage.status === "unknown_kind" && offPage.buttons.length === 0, offPage);
 }
+await send("Emulation.setScriptExecutionDisabled", { value: true });
+for (const [url, has, lacks] of [[LIVE, "A Zymi Story", "has ended"], [ENDED, "This Story has ended", "A Zymi Story"]]) {
+    const { text } = await open(url);
+    check("W9", `without JavaScript: ${has}`, text.includes(has) && !text.includes(lacks) && text.includes("Open this link") === (url === LIVE), { text });
+}
+await send("Emulation.setScriptExecutionDisabled", { value: false });
 const LANGUAGES = ["en", "ar", "de", "es", "es-419", "fr", "id", "it", "ja", "ko", "pt-BR", "pt-PT", "th", "tr", "vi", "zh-Hans", "zh-Hant", "ms", "nl", "pl", "ro", "ru", "sv", "uk"];
 const seen = new Map();
 for (const lang of LANGUAGES) {
